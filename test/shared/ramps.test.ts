@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import * as THREE from "three";
 import {
+  blocked,
   generateCity,
   groundHeightAt,
   safeTravel,
@@ -212,10 +213,13 @@ test("airborne height queries and landings do not snap up to a ramp or deck", ()
 });
 
 test("seeded stunts never overlap any starting-grid slot", () => {
-  for (let seed = 1; seed <= 32; seed++) {
+  const seeds = [...Array.from({ length: 32 }, (_, index) => index + 1), 99, 777, 2026, 12345];
+
+  for (const seed of seeds) {
     const city = generateCity(seed);
 
     for (const spawn of city.spawns) {
+      assert.equal(blocked(city, ...spawn.pos, 0), false, `seed ${seed} spawn is blocked`);
       assert.equal(groundHeightAt(city, ...spawn.pos, 0), 0, `seed ${seed} spawns on a slope`);
       assert.equal(safeTravel(city, ...spawn.pos, 0, 1, 0), 1, `seed ${seed} spawn is obstructed`);
     }
