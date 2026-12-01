@@ -21,6 +21,7 @@ import {
 } from "../../shared/city";
 import { relativeBearing } from "../../shared/nav";
 import { MAX_DRIFT_CHARGE } from "../game/arcade-rewards";
+import { MAX_DRAFT, SLINGSHOT_MIN_DRAFT } from "../game/slipstream";
 import { cameraPose, drivingTelemetry, ownPose, requestCarRecovery } from "../game/driving-state";
 import { close, rejoin, send } from "../net";
 import { ownPlayer, remotePositions, useGameStore } from "../store";
@@ -79,7 +80,7 @@ export function Lobby() {
           REJOIN RACE
         </button>
       )}
-      <p className="lobby-hint">WASD TO DRIVE · R TO RESET CAR</p>
+      <p className="lobby-hint">WASD TO DRIVE · E TO HOP · R TO RESET CAR</p>
       {error ? (
         <p className="arcade-error" role="alert">
           {error}
@@ -93,6 +94,9 @@ export function Lobby() {
 }
 
 const MINIMAP_SIZE = 190;
+
+/** Metres of city the minimap shows. The island outgrew a whole-map view, so it follows the car. */
+const MINIMAP_SPAN = 520;
 
 interface MinimapProps {
   city: City;
@@ -108,7 +112,7 @@ interface HudProps {
 
 const EMPTY_ORDERS: Order[] = [];
 
-/** Top-down city plan with the expressways, the jump ramps, the target, and every driver. */
+/** Top-down plan around the car: expressways, jump ramps, the target, and every driver. */
 function Minimap({ city, target, dropoff, checkpoint = false }: MinimapProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const players = useGameStore((state) => state.players);
@@ -131,9 +135,11 @@ function Minimap({ city, target, dropoff, checkpoint = false }: MinimapProps) {
 
     const ratio = Math.min(2, window.devicePixelRatio || 1);
     element.width = element.height = MINIMAP_SIZE * ratio;
-    const world = WORLD_HALF * 2;
-    const scale = MINIMAP_SIZE / world;
-    const toMap = (coordinate: number) => (coordinate + WORLD_HALF) * scale;
+    const scale = MINIMAP_SIZE / MINIMAP_SPAN;
+    let originX = 0;
+    let originZ = 0;
+    const mapX = (x: number) => (x - originX) * scale;
+    const mapZ = (z: number) => (z - originZ) * scale;
     const colors = new Map(players.map((p) => [p.id, p.color]));
 
     let frame = 0;
@@ -147,16 +153,26 @@ function Minimap({ city, target, dropoff, checkpoint = false }: MinimapProps) {
       }
 
       previous = time;
+      const edge = WORLD_HALF + 40 - MINIMAP_SPAN / 2;
+      originX = Math.max(-edge, Math.min(edge, ownPose.x)) - MINIMAP_SPAN / 2;
+      originZ = Math.max(-edge, Math.min(edge, ownPose.z)) - MINIMAP_SPAN / 2;
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      context.fillStyle = "#0d1218";
+      context.fillStyle = "#16454f";
       context.fillRect(0, 0, MINIMAP_SIZE, MINIMAP_SIZE);
+      context.fillStyle = "#0d1218";
+      context.fillRect(
+        mapX(-WORLD_HALF),
+        mapZ(-WORLD_HALF),
+        WORLD_HALF * 2 * scale,
+        WORLD_HALF * 2 * scale,
+      );
 
       const block = BLOCK_SIZE * scale;
       context.fillStyle = "#1f4c2c";
 
       for (const [x, z] of city.parks) {
-        const px = toMap(x);
-        const pz = toMap(z);
+        const px = mapX(x);
+        const pz = mapZ(z);
 
         context.fillRect(px - block / 2, pz - block / 2, block, block);
       }
@@ -166,18 +182,19 @@ function Minimap({ city, target, dropoff, checkpoint = false }: MinimapProps) {
       context.beginPath();
 
       for (let i = 0; i < GRID_SIZE; i++) {
-        const c = toMap(roadCenter(i));
-        context.moveTo(c, 0);
-        context.lineTo(c, MINIMAP_SIZE);
-        context.moveTo(0, c);
-        context.lineTo(MINIMAP_SIZE, c);
+        const cx = mapX(roadCenter(i));
+        const cz = mapZ(roadCenter(i));
+        context.moveTo(cx, mapZ(-WORLD_HALF));
+        context.lineTo(cx, mapZ(WORLD_HALF));
+        context.moveTo(mapX(-WORLD_HALF), cz);
+        context.lineTo(mapX(WORLD_HALF), cz);
       }
 
       context.stroke();
 
       for (const zone of CITY_ZONES) {
-        const x = toMap(zone.x);
-        const z = toMap(zone.z);
+        const x = mapX(zone.x);
+        const z = mapZ(zone.z);
         const half = zone.half * scale;
 
         context.globalAlpha = 0.3;
@@ -203,10 +220,10 @@ function Minimap({ city, target, dropoff, checkpoint = false }: MinimapProps) {
         const midX = (deck.minX + deck.maxX) / 2;
         const midZ = (deck.minZ + deck.maxZ) / 2;
 
-        const ax = toMap(alongX ? deck.minX : midX);
-        const az = toMap(alongX ? midZ : deck.minZ);
-        const bx = toMap(alongX ? deck.maxX : midX);
-        const bz = toMap(alongX ? midZ : deck.maxZ);
+        const ax = mapX(alongX ? deck.minX : midX);
+        const az = mapZ(alongX ? midZ : deck.minZ);
+        const bx = mapX(alongX ? deck.maxX : midX);
+        const bz = mapZ(alongX ? midZ : deck.maxZ);
 
         context.moveTo(ax, az);
         context.lineTo(bx, bz);
@@ -219,8 +236,8 @@ function Minimap({ city, target, dropoff, checkpoint = false }: MinimapProps) {
 
         const dx = (Math.sin(ramp.yaw) * ramp.length) / 2;
         const dz = (Math.cos(ramp.yaw) * ramp.length) / 2;
-        context.moveTo(toMap(ramp.x - dx), toMap(ramp.z - dz));
-        context.lineTo(toMap(ramp.x + dx), toMap(ramp.z + dz));
+        context.moveTo(mapX(ramp.x - dx), mapZ(ramp.z - dz));
+        context.lineTo(mapX(ramp.x + dx), mapZ(ramp.z + dz));
       }
 
       context.stroke();
@@ -232,17 +249,18 @@ function Minimap({ city, target, dropoff, checkpoint = false }: MinimapProps) {
           continue;
         }
 
-        const px = toMap(ramp.x);
-        const pz = toMap(ramp.z);
+        const px = mapX(ramp.x);
+        const pz = mapZ(ramp.z);
+        const size = ramp.launch ? 5 : 3.2;
 
-        context.fillRect(px - 1.6, pz - 1.6, 3.2, 3.2);
+        context.fillRect(px - size / 2, pz - size / 2, size, size);
       }
 
       context.fillStyle = "#54e6f2";
 
       for (const pad of city.boostPads) {
-        const px = toMap(pad.x);
-        const pz = toMap(pad.z);
+        const px = mapX(pad.x);
+        const pz = mapZ(pad.z);
 
         const dx = Math.sin(pad.yaw);
         const dz = Math.cos(pad.yaw);
@@ -256,15 +274,26 @@ function Minimap({ city, target, dropoff, checkpoint = false }: MinimapProps) {
       }
 
       if (target) {
-        const tx = toMap(target[0]);
-        const tz = toMap(target[1]);
+        const rawX = mapX(target[0]);
+        const rawZ = mapZ(target[1]);
+        // Off-window targets pin to the rim so the next stop is always on the map.
+        const inset = 8;
+        const tx = Math.max(inset, Math.min(MINIMAP_SIZE - inset, rawX));
+        const tz = Math.max(inset, Math.min(MINIMAP_SIZE - inset, rawZ));
+        const offMap = tx !== rawX || tz !== rawZ;
 
         const pulse = 5 + Math.sin(time / 220) * 2;
         context.strokeStyle = checkpoint ? "#00dcff" : dropoff ? "#65f578" : "#ff7a00";
+        context.fillStyle = context.strokeStyle;
         context.lineWidth = 2.5;
         context.beginPath();
-        context.arc(tx, tz, pulse, 0, Math.PI * 2);
-        context.stroke();
+        context.arc(tx, tz, offMap ? 4 : pulse, 0, Math.PI * 2);
+
+        if (offMap) {
+          context.fill();
+        } else {
+          context.stroke();
+        }
       }
 
       for (const [id, pose] of remotePositions) {
@@ -272,8 +301,8 @@ function Minimap({ city, target, dropoff, checkpoint = false }: MinimapProps) {
           continue;
         }
 
-        const px = toMap(pose.x);
-        const pz = toMap(pose.z);
+        const px = mapX(pose.x);
+        const pz = mapZ(pose.z);
 
         context.fillStyle = colors.get(id) ?? "#ffffff";
         context.beginPath();
@@ -282,8 +311,8 @@ function Minimap({ city, target, dropoff, checkpoint = false }: MinimapProps) {
       }
 
       // Own car as an arrow: world +z is map +y, so the heading maps straight across.
-      const sx = toMap(ownPose.x);
-      const sz = toMap(ownPose.z);
+      const sx = mapX(ownPose.x);
+      const sz = mapZ(ownPose.z);
 
       const dx = Math.sin(ownPose.yaw);
       const dz = Math.cos(ownPose.yaw);
@@ -340,6 +369,7 @@ interface MeterStyle extends React.CSSProperties {
   "--speed"?: string;
   "--boost"?: string;
   "--charge"?: string;
+  "--draft"?: string;
 }
 
 interface RacePlayerProps {
@@ -551,6 +581,10 @@ export function HUD({ city, orders = EMPTY_ORDERS }: HudProps) {
     "--boost": `${drivingTelemetry.boost}%`,
   };
 
+  const draftStyle: MeterStyle = {
+    "--draft": `${(drivingTelemetry.draft / MAX_DRAFT) * 100}%`,
+  };
+
   const chargeStyle: MeterStyle = {
     "--charge": `${Math.min(100, (drivingTelemetry.driftCharge / MAX_DRIFT_CHARGE) * 100)}%`,
   };
@@ -604,9 +638,29 @@ export function HUD({ city, orders = EMPTY_ORDERS }: HudProps) {
         <output className="recovery-toast">BACK ON THE ROAD</output>
       )}
 
-      <div className={`air-gauge ${drivingTelemetry.airborne ? "is-visible" : ""}`}>
+      <div
+        className={`air-gauge ${drivingTelemetry.airborne ? "is-visible" : ""} ${drivingTelemetry.tricking ? "is-tricking" : ""}`}
+      >
         <b>AIR</b>
         <span>{drivingTelemetry.airTime.toFixed(1)}s</span>
+        <small className="trick-keys">
+          TAP IN THE AIR · <kbd>SPACE</kbd>+◀▶ SPIN · <kbd>SPACE</kbd>+▲▼ FLIP · <kbd>SHIFT</kbd>+◀▶
+          ROLL
+        </small>
+      </div>
+
+      <div
+        className={`slipstream-gauge ${drivingTelemetry.draft > 0 ? "is-visible" : ""} ${drivingTelemetry.draft >= SLINGSHOT_MIN_DRAFT ? "is-armed" : ""}`}
+        style={draftStyle}
+        aria-hidden={drivingTelemetry.draft === 0}
+      >
+        <b>SLIPSTREAM</b>
+        <i />
+        <small>
+          {drivingTelemetry.draft >= SLINGSHOT_MIN_DRAFT
+            ? "SWERVE OUT TO SLINGSHOT"
+            : "STAY IN THE WAKE"}
+        </small>
       </div>
 
       <div

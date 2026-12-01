@@ -14,7 +14,7 @@ import {
 } from "../../../shared/city";
 import { mulberry32 } from "../../../shared/rng";
 import { useStreetPropAssets } from "../model-assets";
-import { useInstances, type Instance } from "./instances";
+import { PROP_DRAW_DISTANCE, TREE_DRAW_DISTANCE, useInstances, type Instance } from "./instances";
 
 interface PalmTreesProps {
   city: CityData;
@@ -73,8 +73,8 @@ export function PalmTrees({ city, seed }: PalmTreesProps) {
   const trunkMesh = useRef<THREE.InstancedMesh>(null);
   const frondMesh = useRef<THREE.InstancedMesh>(null);
 
-  useInstances(trunkMesh, trunkInstances);
-  useInstances(frondMesh, frondInstances);
+  useInstances(trunkMesh, trunkInstances, TREE_DRAW_DISTANCE);
+  useInstances(frondMesh, frondInstances, TREE_DRAW_DISTANCE);
 
   return (
     <>
@@ -145,8 +145,8 @@ export function Greenery({ city, seed }: GreeneryProps) {
   const trunkMesh = useRef<THREE.InstancedMesh>(null);
   const canopyMesh = useRef<THREE.InstancedMesh>(null);
 
-  useInstances(trunkMesh, trunkInstances);
-  useInstances(canopyMesh, canopyInstances);
+  useInstances(trunkMesh, trunkInstances, TREE_DRAW_DISTANCE);
+  useInstances(canopyMesh, canopyInstances, TREE_DRAW_DISTANCE);
 
   return (
     <>
@@ -207,8 +207,8 @@ export function StreetLights({ city }: StreetLightsProps) {
   const poleMesh = useRef<THREE.InstancedMesh>(null);
   const headMesh = useRef<THREE.InstancedMesh>(null);
 
-  useInstances(poleMesh, poleInstances);
-  useInstances(headMesh, headInstances);
+  useInstances(poleMesh, poleInstances, PROP_DRAW_DISTANCE);
+  useInstances(headMesh, headInstances, PROP_DRAW_DISTANCE);
 
   return (
     <>
@@ -291,11 +291,11 @@ export function TrafficSignals() {
   const redMesh = useRef<THREE.InstancedMesh>(null);
   const darkMesh = useRef<THREE.InstancedMesh>(null);
 
-  useInstances(poleMesh, poleInstances);
-  useInstances(headMesh, headInstances);
-  useInstances(greenMesh, greenInstances);
-  useInstances(redMesh, redInstances);
-  useInstances(darkMesh, darkInstances);
+  useInstances(poleMesh, poleInstances, PROP_DRAW_DISTANCE);
+  useInstances(headMesh, headInstances, PROP_DRAW_DISTANCE);
+  useInstances(greenMesh, greenInstances, PROP_DRAW_DISTANCE);
+  useInstances(redMesh, redInstances, PROP_DRAW_DISTANCE);
+  useInstances(darkMesh, darkInstances, PROP_DRAW_DISTANCE);
 
   return (
     <>
@@ -388,9 +388,9 @@ export function StreetFurniture({ city, seed }: StreetFurnitureProps) {
   const binMesh = useRef<THREE.InstancedMesh>(null);
   const benchMesh = useRef<THREE.InstancedMesh>(null);
 
-  useInstances(hydrantMesh, hydrantInstances);
-  useInstances(binMesh, binInstances);
-  useInstances(benchMesh, benchInstances);
+  useInstances(hydrantMesh, hydrantInstances, PROP_DRAW_DISTANCE);
+  useInstances(binMesh, binInstances, PROP_DRAW_DISTANCE);
+  useInstances(benchMesh, benchInstances, PROP_DRAW_DISTANCE);
 
   return (
     <>
@@ -463,9 +463,9 @@ export function Rooftops({ city, seed }: RooftopsProps) {
   const tankMesh = useRef<THREE.InstancedMesh>(null);
   const mastMesh = useRef<THREE.InstancedMesh>(null);
 
-  useInstances(hutMesh, hutInstances);
-  useInstances(tankMesh, tankInstances);
-  useInstances(mastMesh, mastInstances);
+  useInstances(hutMesh, hutInstances, TREE_DRAW_DISTANCE);
+  useInstances(tankMesh, tankInstances, TREE_DRAW_DISTANCE);
+  useInstances(mastMesh, mastInstances, TREE_DRAW_DISTANCE);
 
   return (
     <>

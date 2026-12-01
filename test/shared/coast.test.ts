@@ -28,8 +28,19 @@ test("waterfront rails stop a boost-speed approach at every street end", () => {
     const travel = safeTravel(city, startX, startZ, dx, dz, 0);
     assert.ok(travel > 0.7 && travel < 0.9, `unreadable stop at ${x}, ${z}`);
     // Existing curbside stops reach the world limit, so the rails must preserve that last metre.
-    assert.equal(blocked(city, alongX ? sign * 295 : x, alongX ? z : sign * 295, 0), false);
-    assert.equal(blocked(city, alongX ? sign * 295.1 : x, alongX ? z : sign * 295.1, 0), true);
+    assert.equal(
+      blocked(city, alongX ? sign * (WORLD_HALF - 5) : x, alongX ? z : sign * (WORLD_HALF - 5), 0),
+      false,
+    );
+    assert.equal(
+      blocked(
+        city,
+        alongX ? sign * (WORLD_HALF - 4.9) : x,
+        alongX ? z : sign * (WORLD_HALF - 4.9),
+        0,
+      ),
+      true,
+    );
   }
 });
 

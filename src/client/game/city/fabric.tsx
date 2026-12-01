@@ -22,7 +22,7 @@ import {
   makeGrassTexture,
   makePavingTexture,
 } from "../textures";
-import { boxInstance, useInstances, type Instance } from "./instances";
+import { PROP_DRAW_DISTANCE, boxInstance, useInstances, type Instance } from "./instances";
 
 const matrix = new THREE.Matrix4();
 
@@ -302,7 +302,7 @@ export function RoadMarkings({ city }: RoadMarkingsProps) {
   }, [city]);
 
   const mesh = useRef<THREE.InstancedMesh>(null);
-  useInstances(mesh, dashes);
+  useInstances(mesh, dashes, PROP_DRAW_DISTANCE);
 
   return (
     <instancedMesh ref={mesh} args={[undefined, undefined, dashes.length]}>
@@ -357,8 +357,8 @@ export function ArcadeCurbs() {
   const yellowMesh = useRef<THREE.InstancedMesh>(null);
   const blackMesh = useRef<THREE.InstancedMesh>(null);
 
-  useInstances(yellowMesh, yellowInstances);
-  useInstances(blackMesh, blackInstances);
+  useInstances(yellowMesh, yellowInstances, PROP_DRAW_DISTANCE);
+  useInstances(blackMesh, blackInstances, PROP_DRAW_DISTANCE);
 
   return (
     <>
@@ -406,7 +406,7 @@ export function Crosswalks() {
   }, []);
 
   const mesh = useRef<THREE.InstancedMesh>(null);
-  useInstances(mesh, stripes);
+  useInstances(mesh, stripes, PROP_DRAW_DISTANCE);
 
   return (
     <instancedMesh ref={mesh} args={[undefined, undefined, stripes.length]}>

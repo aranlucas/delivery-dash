@@ -33,7 +33,8 @@ Reference concept: [arcade-direction-v1.png](arcade-direction-v1.png).
 1. Server-owned fare timer, tips, skill score, and cash-based standings.
 2. Traffic that turns and brakes, plus pedestrians.
 3. Original soundtrack/stingers, richer engine layers, skid marks, impact sparks, and pickup/drop-off celebrations.
-4. Air tricks (spins and flips) now that the car leaves the ground, plus shortcut routes over rooftops.
+4. Shortcut routes over rooftops. Air tricks (spins, flips, barrel rolls), the hop/lip ollie, and
+   slipstream slingshots have shipped; networking trick rotations to rival clients is still open.
 
 Keep branding, city layouts, characters, and art original. Use the [asset authoring guide](../assets/blender/readme.md)
 for editable sources and runtime constraints.

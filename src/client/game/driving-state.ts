@@ -51,6 +51,10 @@ export type DrivingTelemetry = {
   recoverySeconds: number;
   /** Lets the chase camera snap to the recovered car instead of crossing buildings. */
   recoverySequence: number;
+  /** Seconds spent tucked into another car's slipstream; pulling out converts it to a slingshot. */
+  draft: number;
+  /** True while a spin, flip or roll is mid-rotation and the car must not touch down yet. */
+  tricking: boolean;
 };
 
 // Stable and mutable by design: frame-loop consumers can read telemetry
@@ -77,6 +81,8 @@ const initialTelemetry: DrivingTelemetry = {
   boostPadIndex: -1,
   recoverySeconds: 0,
   recoverySequence: 0,
+  draft: 0,
+  tricking: false,
 };
 
 export const drivingTelemetry: DrivingTelemetry = { ...initialTelemetry };

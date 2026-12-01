@@ -62,6 +62,12 @@ export function Menu({ onGameIntent }: MenuProps) {
               <kbd>SHIFT</kbd> BOOST
             </li>
             <li>
+              <kbd>E</kbd> HOP · AT A LIP TO OLLIE
+            </li>
+            <li>
+              <kbd>SPACE</kbd>/<kbd>SHIFT</kbd> + STEER IN AIR · TRICKS
+            </li>
+            <li>
               <kbd>R</kbd> RESET CAR
             </li>
           </ul>

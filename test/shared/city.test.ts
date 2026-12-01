@@ -51,8 +51,8 @@ for (const seed of [1, 99, 777, 2026, 12345]) {
     }
 
     for (const zone of CITY_ZONES) {
-      // Landmark drift circuits stay clear. Freight Yard has a separate straight launch lane.
-      for (let i = 0; zone.id !== "freight" && i < 64; i++) {
+      // Landmark drift circuits stay clear. Freight Yard and Sky Jump use straight launch lanes.
+      for (let i = 0; zone.ring && i < 64; i++) {
         const angle = (i * Math.PI) / 32;
         const x = zone.x + Math.cos(angle) * 29;
         const z = zone.z + Math.sin(angle) * 29;

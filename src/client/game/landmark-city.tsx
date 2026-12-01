@@ -1,7 +1,7 @@
 import { Text, useGLTF } from "@react-three/drei";
 import { Suspense, useMemo } from "react";
 import * as THREE from "three";
-import { CITY_ZONES, type CityZone } from "../../shared/city";
+import { CITY_ZONES, MEGA_RAMP, type CityZone } from "../../shared/city";
 
 import { GltfInstances, StaticInstances, type StaticInstance } from "./static-instances";
 import { WorldDetails } from "./world-details";
@@ -63,20 +63,37 @@ interface PlazaProps {
   zone: CityZone;
 }
 
+/** Approach arrows for Sky Jump's longer run-up, pointing into the plaza from both portals. */
+const MEGA_ARROWS: StaticInstance[] = [-1, 1].flatMap((direction) =>
+  [-1, 1].flatMap((side) =>
+    [0, 7].map((step) => ({
+      position: [side * 1.6 * direction, 0.065, -direction * (MEGA_RAMP.pad - 10 + step)],
+      rotation: [-Math.PI / 2, 0, side * 0.7 + (direction === 1 ? 0 : Math.PI)],
+    })),
+  ),
+);
+
 function Plaza({ zone }: PlazaProps) {
   const stunt = zone.id === "stunt";
+  const mega = zone.id === "megaramp";
 
   return (
     <group position={[zone.x, 0, zone.z]}>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.015, 0]} receiveShadow>
         <planeGeometry args={[86, 86]} />
         <meshStandardMaterial
-          color={stunt || zone.id === "freight" ? "#334957" : "#b9a48e"}
+          color={
+            stunt || mega || zone.id === "freight"
+              ? "#334957"
+              : zone.id === "bowl"
+                ? "#3b3f4a"
+                : "#b9a48e"
+          }
           roughness={0.94}
         />
       </mesh>
-      {/* The freight yard uses a straight launch lane; other plazas have a drift circuit. */}
-      {zone.id !== "freight" && (
+      {/* Launch plazas use a straight lane; the others keep an open drift circuit. */}
+      {zone.ring && (
         <>
           <mesh rotation-x={-Math.PI / 2} position={[0, 0.035, 0]} receiveShadow>
             <ringGeometry args={[20, 36, 64]} />
@@ -103,6 +120,49 @@ function Plaza({ zone }: PlazaProps) {
           <planeGeometry args={[15, 86]} />
           <meshStandardMaterial color="#283f4d" roughness={0.9} />
         </mesh>
+      )}
+      {mega && (
+        <>
+          <mesh rotation-x={-Math.PI / 2} position={[0, 0.035, 0]} receiveShadow>
+            <planeGeometry args={[MEGA_RAMP.width + 4, 86]} />
+            <meshStandardMaterial color="#2a2d3f" roughness={0.9} />
+          </mesh>
+          {[-1, 1].map((side) => (
+            <mesh
+              key={side}
+              rotation-x={-Math.PI / 2}
+              position={[side * (MEGA_RAMP.width / 2 + 2), 0.05, 0]}
+            >
+              <planeGeometry args={[0.6, 86]} />
+              <meshStandardMaterial
+                color={zone.color}
+                emissive={zone.color}
+                emissiveIntensity={0.35}
+              />
+            </mesh>
+          ))}
+          <StaticInstances items={MEGA_ARROWS}>
+            <planeGeometry args={[0.7, 4]} />
+            <meshBasicMaterial color={zone.color} />
+          </StaticInstances>
+          <Suspense fallback={null}>
+            <Text
+              position={[0, 0.07, 0]}
+              rotation-x={-Math.PI / 2}
+              fontSize={4.2}
+              color={zone.color}
+            >
+              SEND IT
+            </Text>
+          </Suspense>
+        </>
+      )}
+      {zone.id === "bowl" && (
+        <Suspense fallback={null}>
+          <Text position={[0, 0.07, 0]} rotation-x={-Math.PI / 2} fontSize={3.6} color={zone.color}>
+            HOLD THE LINE
+          </Text>
+        </Suspense>
       )}
       {zone.model && (
         <Suspense fallback={null}>
