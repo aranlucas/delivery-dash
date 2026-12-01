@@ -26,76 +26,75 @@ function playRewardStinger(context: AudioContext, destination: AudioNode, tier: 
   oscillator.stop(now + 0.21);
 }
 
+function startAudio(heardReward: number) {
+  const context = new AudioContext();
+  const master = context.createGain();
+  master.gain.value = 0.16;
+  master.connect(context.destination);
+
+  const engine = context.createOscillator();
+  engine.type = "sawtooth";
+  const engineGain = context.createGain();
+  engineGain.gain.value = 0;
+  const engineFilter = context.createBiquadFilter();
+  engineFilter.type = "lowpass";
+  engine.connect(engineFilter).connect(engineGain).connect(master);
+  engine.start();
+
+  const tire = context.createOscillator();
+  tire.type = "triangle";
+  tire.frequency.value = 420;
+  const tireGain = context.createGain();
+  tireGain.gain.value = 0;
+  tire.connect(tireGain).connect(master);
+  tire.start();
+
+  const timer = window.setInterval(() => {
+    const now = context.currentTime;
+    const speedRatio = Math.min(1, ownPose.speed / BOOST_MAX_SPEED);
+    const currentPhase = useGameStore.getState().phase;
+    const active = currentPhase === "racing" || currentPhase === "lobby";
+    engine.frequency.setTargetAtTime(48 + speedRatio * 96, now, 0.045);
+    engineFilter.frequency.setTargetAtTime(
+      260 +
+        speedRatio * 920 +
+        (drivingTelemetry.boosting ? 420 : 0) +
+        drivingTelemetry.rushTier * 160,
+      now,
+      0.04,
+    );
+    engineGain.gain.setTargetAtTime(active ? 0.055 + speedRatio * 0.085 : 0, now, 0.08);
+    tire.frequency.setTargetAtTime(360 + speedRatio * 190, now, 0.035);
+    tireGain.gain.setTargetAtTime(drivingTelemetry.drifting ? 0.045 : 0, now, 0.035);
+
+    if (heardReward !== drivingTelemetry.rewardSequence) {
+      heardReward = drivingTelemetry.rewardSequence;
+      playRewardStinger(context, master, drivingTelemetry.rewardTier);
+    }
+  }, 50);
+
+  return {
+    context,
+    stop() {
+      window.clearInterval(timer);
+      engine.stop();
+      tire.stop();
+      context.close().catch(() => {});
+    },
+  };
+}
+
 export function ArcadeAudio() {
   useEffect(() => {
-    let context: AudioContext | undefined;
-    let master: GainNode | undefined;
-    let engine: OscillatorNode | undefined;
-    let engineGain: GainNode | undefined;
-    let engineFilter: BiquadFilterNode | undefined;
-    let tire: OscillatorNode | undefined;
-    let tireGain: GainNode | undefined;
-    let heardReward = drivingTelemetry.rewardSequence;
-    let timer = 0;
+    const heardReward = drivingTelemetry.rewardSequence;
+    let audio: ReturnType<typeof startAudio> | undefined;
 
     const start = () => {
-      if (context) {
-        if (context.state === "suspended") {
-          context.resume().catch(() => {});
-        }
-
-        return;
+      if (!audio) {
+        audio = startAudio(heardReward);
+      } else if (audio.context.state === "suspended") {
+        audio.context.resume().catch(() => {});
       }
-
-      context = new AudioContext();
-      master = context.createGain();
-      master.gain.value = 0.16;
-      master.connect(context.destination);
-
-      engine = context.createOscillator();
-      engine.type = "sawtooth";
-      engineGain = context.createGain();
-      engineGain.gain.value = 0;
-      engineFilter = context.createBiquadFilter();
-      engineFilter.type = "lowpass";
-      engine.connect(engineFilter).connect(engineGain).connect(master);
-      engine.start();
-
-      tire = context.createOscillator();
-      tire.type = "triangle";
-      tire.frequency.value = 420;
-      tireGain = context.createGain();
-      tireGain.gain.value = 0;
-      tire.connect(tireGain).connect(master);
-      tire.start();
-
-      timer = window.setInterval(() => {
-        if (!context || !master || !engine || !engineGain || !engineFilter || !tire || !tireGain) {
-          return;
-        }
-
-        const now = context.currentTime;
-        const speedRatio = Math.min(1, ownPose.speed / BOOST_MAX_SPEED);
-        const currentPhase = useGameStore.getState().phase;
-        const active = currentPhase === "racing" || currentPhase === "lobby";
-        engine.frequency.setTargetAtTime(48 + speedRatio * 96, now, 0.045);
-        engineFilter.frequency.setTargetAtTime(
-          260 +
-            speedRatio * 920 +
-            (drivingTelemetry.boosting ? 420 : 0) +
-            drivingTelemetry.rushTier * 160,
-          now,
-          0.04,
-        );
-        engineGain.gain.setTargetAtTime(active ? 0.055 + speedRatio * 0.085 : 0, now, 0.08);
-        tire.frequency.setTargetAtTime(360 + speedRatio * 190, now, 0.035);
-        tireGain.gain.setTargetAtTime(drivingTelemetry.drifting ? 0.045 : 0, now, 0.035);
-
-        if (heardReward !== drivingTelemetry.rewardSequence) {
-          heardReward = drivingTelemetry.rewardSequence;
-          playRewardStinger(context, master, drivingTelemetry.rewardTier);
-        }
-      }, 50);
     };
 
     window.addEventListener("pointerdown", start, { once: true });
@@ -104,10 +103,7 @@ export function ArcadeAudio() {
     return () => {
       window.removeEventListener("pointerdown", start);
       window.removeEventListener("keydown", start);
-      window.clearInterval(timer);
-      engine?.stop();
-      tire?.stop();
-      context?.close().catch(() => {});
+      audio?.stop();
     };
   }, []);
 

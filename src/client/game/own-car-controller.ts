@@ -1,6 +1,6 @@
 import { BOOST_MAX_SPEED, CAR_ORIGIN_HEIGHT as RIDE_HEIGHT } from "../../shared/vehicle";
 import { useFrame } from "@react-three/fiber";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
 import { TICK_HZ, type Phase } from "../../shared/protocol";
 import { blocked, groundHeightAt, safeTravel, type City } from "../../shared/city";
@@ -173,6 +173,14 @@ export type OwnCarProps = {
   controlsEnabled?: boolean;
 };
 
+function createDrivingVectors() {
+  return {
+    velocity: new THREE.Vector2(),
+    forwardVector: new THREE.Vector2(),
+    rightVector: new THREE.Vector2(),
+  };
+}
+
 export function useOwnCarController({
   spawn,
   spawnYaw = 0,
@@ -182,13 +190,11 @@ export function useOwnCarController({
 }: OwnCarProps) {
   const group = useRef<THREE.Group>(null);
   const visual = useRef<THREE.Group>(null);
-  const velocityRef = useRef<THREE.Vector2>(null);
-  const forwardVectorRef = useRef<THREE.Vector2>(null);
-  const rightVectorRef = useRef<THREE.Vector2>(null);
+  const vectors = useRef<ReturnType<typeof createDrivingVectors> | null>(null);
 
-  velocityRef.current ??= new THREE.Vector2();
-  forwardVectorRef.current ??= new THREE.Vector2();
-  rightVectorRef.current ??= new THREE.Vector2();
+  useLayoutEffect(() => {
+    vectors.current = createDrivingVectors();
+  }, []);
 
   const driftGrace = useRef(0);
   const driftHold = useRef(0);
@@ -217,7 +223,6 @@ export function useOwnCarController({
 
   const reset = useCallback(
     (destination?: RecoveryPose, refillBoost = true) => {
-      const velocity = (velocityRef.current ??= new THREE.Vector2());
       const boost = drivingTelemetry.boost;
       ownPose.x = destination?.x ?? spawnX;
       ownPose.z = destination?.z ?? spawnZ;
@@ -226,7 +231,7 @@ export function useOwnCarController({
       ownPose.speed = 0;
       wheelDrive.speed = 0;
       sent.current = 0;
-      velocity.set(0, 0);
+      vectors.current?.velocity.set(0, 0);
       driftGrace.current = 0;
       driftHold.current = 0;
       rewardCalloutHold.current = 0;
@@ -331,10 +336,11 @@ export function useOwnCarController({
     }
   }, [phase, reset]);
   useFrame((state, dt) => {
-    velocityRef.current ??= new THREE.Vector2();
-    const velocity = velocityRef.current;
-    const forwardVector = (forwardVectorRef.current ??= new THREE.Vector2());
-    const rightVector = (rightVectorRef.current ??= new THREE.Vector2());
+    if (!vectors.current) {
+      return;
+    }
+
+    const { velocity, forwardVector, rightVector } = vectors.current;
     const d = Math.min(dt, 0.05);
     drivingTelemetry.padPulse = Math.max(0, drivingTelemetry.padPulse - d);
     drivingTelemetry.recoverySeconds = Math.max(0, drivingTelemetry.recoverySeconds - d);
@@ -482,7 +488,7 @@ export function useOwnCarController({
 
       if (travelX < 1) {
         const impact = Math.abs(velocity.x);
-        velocity.x *= -COLLISION_BOUNCE;
+        velocity.setX(velocity.x * -COLLISION_BOUNCE);
         rush.current.remaining = 0;
         rush.current.tier = 0;
         driftCharge.current = 0;
@@ -506,7 +512,7 @@ export function useOwnCarController({
 
       if (travelZ < 1) {
         const impact = Math.abs(velocity.y);
-        velocity.y *= -COLLISION_BOUNCE;
+        velocity.setY(velocity.y * -COLLISION_BOUNCE);
         rush.current.remaining = 0;
         rush.current.tier = 0;
         driftCharge.current = 0;
@@ -621,8 +627,8 @@ export function useOwnCarController({
 
           const along = velocity.x * sin + velocity.y * cos;
           const impulse = Math.max(0, Math.min(BOOST_PAD_IMPULSE, BOOST_PAD_MAX_SPEED - along));
-          velocity.x += sin * impulse;
-          velocity.y += cos * impulse;
+          velocity.setX(velocity.x + sin * impulse);
+          velocity.setY(velocity.y + cos * impulse);
 
           if (velocity.length() > BOOST_PAD_MAX_SPEED) {
             velocity.setLength(BOOST_PAD_MAX_SPEED);

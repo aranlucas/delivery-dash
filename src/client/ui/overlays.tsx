@@ -1,9 +1,10 @@
 import { BOOST_MAX_SPEED } from "../../shared/vehicle";
 import { useEffect, useRef, useState } from "react";
-import { DELIVERIES_TO_WIN } from "../../shared/protocol";
+import { DELIVERIES_TO_WIN, type PlayerPub } from "../../shared/protocol";
 import {
   CHECKPOINT_COUNT,
   GAME_MODES,
+  type GameMode,
   comparePlayers,
   getObjective,
 } from "../../shared/game-modes";
@@ -16,6 +17,7 @@ import {
   roadCenter,
   type City,
   type Order,
+  type Place,
 } from "../../shared/city";
 import { relativeBearing } from "../../shared/nav";
 import { MAX_DRIFT_CHARGE } from "../game/arcade-rewards";
@@ -340,13 +342,175 @@ interface MeterStyle extends React.CSSProperties {
   "--charge"?: string;
 }
 
-export function HUD({ city, orders = EMPTY_ORDERS }: HudProps) {
-  const phase = useGameStore((state) => state.phase);
+interface RacePlayerProps {
+  mode: GameMode;
+  self: PlayerPub;
+}
+
+interface DestinationProps extends RacePlayerProps {
+  target?: Place;
+}
+
+interface RacePanelProps extends RacePlayerProps {
+  now: number;
+}
+
+const orderLabels = {
+  delivery: "ORDER",
+  rush: "DELIVERED",
+  checkpoint: "GATES",
+  free: "FREE DRIVE",
+};
+
+const raceLabels = { delivery: "RACE", rush: "TIME LEFT", checkpoint: "SPRINT", free: "CREW" };
+
+function OrderProgress({ mode, self }: RacePlayerProps) {
+  const checkpoint = mode === "checkpoint";
+  const free = mode === "free";
+  const timed = mode === "rush";
+  const total = checkpoint ? CHECKPOINT_COUNT : DELIVERIES_TO_WIN;
+  const completed = checkpoint ? self.checkpointIndex : self.deliveries;
+
+  return (
+    <section className="order-progress hud-panel">
+      <span>{orderLabels[mode]}</span>
+      <strong>
+        {free ? "∞" : timed ? completed : `${Math.min(total, completed + 1)} / ${total}`}
+      </strong>
+      {free || timed ? (
+        <small className="mode-progress-hint">
+          {free ? "EXPLORE · DRIFT · JUMP" : "EVERY DELIVERY COUNTS"}
+        </small>
+      ) : (
+        <div
+          className="delivery-boxes"
+          aria-label={`${completed} of ${total} ${checkpoint ? "checkpoints" : "deliveries"}`}
+        >
+          {Array.from({ length: total }, (_, index) => (
+            <i
+              key={index}
+              className={
+                index < completed ? "is-complete" : index === completed ? "is-current" : ""
+              }
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function destinationLabel(mode: GameMode, self: PlayerPub) {
+  if (mode === "free") {
+    return "EXPLORING";
+  }
+
+  if (mode === "checkpoint") {
+    return self.checkpointIndex + 1 === CHECKPOINT_COUNT ? "FINISH" : "NEXT GATE";
+  }
+
+  return self.leg === "pickup" ? "PICK UP" : "DROP OFF";
+}
+
+function DestinationBanner({ mode, self, target }: DestinationProps) {
+  const checkpoint = mode === "checkpoint";
+  const free = mode === "free";
+  const distance = target ? Math.hypot(target.stop[0] - ownPose.x, target.stop[1] - ownPose.z) : 0;
+
+  const arrowAngle = target
+    ? relativeBearing(ownPose.x, ownPose.z, cameraPose.yaw, target.stop[0], target.stop[1])
+    : 0;
+
+  const district = CITY_ZONES.find(
+    (zone) => Math.hypot(ownPose.x - zone.x, ownPose.z - zone.z) < 85,
+  );
+
+  return (
+    <section
+      className={`destination-banner ${checkpoint ? "is-checkpoint" : self.leg === "dropoff" ? "is-dropoff" : ""} ${free ? "is-exploring" : ""}`}
+    >
+      <div>
+        {destinationLabel(mode, self)} <i />{" "}
+        <strong>{free ? (district?.name ?? "CITY STREETS") : target?.name}</strong>
+      </div>
+      {target && (
+        <>
+          <b>
+            {Math.round(distance)}
+            <small>m</small>
+          </b>
+          <span
+            className="destination-arrow"
+            style={{ transform: `rotate(${arrowAngle}rad)` }}
+            aria-hidden="true"
+          />
+        </>
+      )}
+    </section>
+  );
+}
+
+function RacePanel({ mode, self, now }: RacePanelProps) {
   const players = useGameStore((state) => state.players);
-  const self = useGameStore(ownPlayer);
-  const connected = useGameStore((state) => state.connected);
   const raceStartedAt = useGameStore((state) => state.raceStartedAt);
   const raceEndsAt = useGameStore((state) => state.raceEndsAt);
+  const checkpoint = mode === "checkpoint";
+  const free = mode === "free";
+  const timed = mode === "rush";
+  const total = checkpoint ? CHECKPOINT_COUNT : DELIVERIES_TO_WIN;
+  const elapsed = raceStartedAt ? (now - raceStartedAt) / 1000 : 0;
+  const remaining = raceEndsAt ? Math.max(0, Math.ceil((raceEndsAt - now) / 1000)) : 0;
+
+  const sortedPlayers = players.toSorted((a, b) => comparePlayers(mode, a, b));
+
+  return (
+    <section
+      className={`race-panel hud-panel ${timed && remaining <= 30 ? "time-running-out" : ""}`}
+    >
+      <header>
+        <strong>{raceLabels[mode]}</strong>
+        <span aria-label={free ? "City open" : timed ? "Time remaining" : "Time elapsed"}>
+          {free ? "OPEN" : formatTime(timed ? remaining : elapsed)}
+        </span>
+      </header>
+      {sortedPlayers.slice(0, 5).map((player, index) => (
+        <div className={player.id === self.id ? "is-self" : ""} key={player.id}>
+          <b>
+            {free
+              ? "•"
+              : timed
+                ? sortedPlayers.findIndex((entry) => entry.deliveries === player.deliveries) + 1
+                : index + 1}
+          </b>
+          <i style={{ background: player.color }} />
+          <span>{player.name}</span>
+          <em>
+            {free
+              ? "DRIVING"
+              : timed
+                ? player.deliveries
+                : `${checkpoint ? player.checkpointIndex : player.deliveries}/${total}`}
+          </em>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function hudClassName(hasDriftCharge: boolean) {
+  const fast =
+    ownPose.speed > 26 ||
+    drivingTelemetry.boosting ||
+    drivingTelemetry.rushTier > 0 ||
+    drivingTelemetry.padPulse > 0;
+
+  return `arcade-hud ${fast ? "is-fast" : ""} ${drivingTelemetry.padPulse > 0 ? "is-pad-boost" : ""} ${drivingTelemetry.rushTier ? `is-rushing rush-tier-${drivingTelemetry.rushTier}` : ""} ${hasDriftCharge ? "has-drift-charge" : ""}`;
+}
+
+export function HUD({ city, orders = EMPTY_ORDERS }: HudProps) {
+  const phase = useGameStore((state) => state.phase);
+  const self = useGameStore(ownPlayer);
+  const connected = useGameStore((state) => state.connected);
   const mode = useGameStore((state) => state.mode);
   const [now, setNow] = useState(Date.now);
   const cameraMode = useGameStore((state) => state.cameraMode);
@@ -376,32 +540,8 @@ export function HUD({ city, orders = EMPTY_ORDERS }: HudProps) {
 
   const target = getObjective(mode, city, orders, self);
   const checkpoint = mode === "checkpoint";
-  const free = mode === "free";
-  const timed = mode === "rush";
-  const total = checkpoint ? CHECKPOINT_COUNT : DELIVERIES_TO_WIN;
-  const completed = checkpoint ? self.checkpointIndex : self.deliveries;
-  const distance = target ? Math.hypot(target.stop[0] - ownPose.x, target.stop[1] - ownPose.z) : 0;
-
-  const arrowAngle = target
-    ? relativeBearing(ownPose.x, ownPose.z, cameraPose.yaw, target.stop[0], target.stop[1])
-    : 0;
-
   const speed = Math.round(ownPose.speed * 3.6);
   const speedRatio = Math.min(100, (ownPose.speed / BOOST_MAX_SPEED) * 100);
-  const elapsed = raceStartedAt ? (now - raceStartedAt) / 1000 : 0;
-  const remaining = raceEndsAt ? Math.max(0, Math.ceil((raceEndsAt - now) / 1000)) : 0;
-
-  const district = CITY_ZONES.find(
-    (zone) => Math.hypot(ownPose.x - zone.x, ownPose.z - zone.z) < 85,
-  );
-
-  const sortedPlayers = players.toSorted((a, b) => comparePlayers(mode, a, b));
-
-  const fast =
-    ownPose.speed > 26 ||
-    drivingTelemetry.boosting ||
-    drivingTelemetry.rushTier > 0 ||
-    drivingTelemetry.padPulse > 0;
 
   const hasDriftCharge = drivingTelemetry.driftCharge > 1;
   const rushLabel = ["BUILDING", "LOCAL", "EXPRESS", "OVERNIGHT"][drivingTelemetry.driftTier];
@@ -416,102 +556,16 @@ export function HUD({ city, orders = EMPTY_ORDERS }: HudProps) {
   };
 
   return (
-    <div
-      className={`arcade-hud ${fast ? "is-fast" : ""} ${drivingTelemetry.padPulse > 0 ? "is-pad-boost" : ""} ${drivingTelemetry.rushTier ? `is-rushing rush-tier-${drivingTelemetry.rushTier}` : ""} ${hasDriftCharge ? "has-drift-charge" : ""}`}
-    >
+    <div className={hudClassName(hasDriftCharge)}>
       <div className="hud-speed-lines" aria-hidden="true" />
 
-      <section className="order-progress hud-panel">
-        <span>{checkpoint ? "GATES" : free ? "FREE DRIVE" : timed ? "DELIVERED" : "ORDER"}</span>
-        <strong>
-          {free ? "∞" : timed ? completed : `${Math.min(total, completed + 1)} / ${total}`}
-        </strong>
-        {free || timed ? (
-          <small className="mode-progress-hint">
-            {free ? "EXPLORE · DRIFT · JUMP" : "EVERY DELIVERY COUNTS"}
-          </small>
-        ) : (
-          <div
-            className="delivery-boxes"
-            aria-label={`${completed} of ${total} ${checkpoint ? "checkpoints" : "deliveries"}`}
-          >
-            {Array.from({ length: total }, (_, index) => (
-              <i
-                key={index}
-                className={
-                  index < completed ? "is-complete" : index === completed ? "is-current" : ""
-                }
-              />
-            ))}
-          </div>
-        )}
-      </section>
-
+      <OrderProgress mode={mode} self={self} />
       <button type="button" className="hud-leave" onClick={leaveRoom}>
         ← CHANGE MODE / LEAVE
       </button>
 
-      <section
-        className={`destination-banner ${checkpoint ? "is-checkpoint" : self.leg === "dropoff" ? "is-dropoff" : ""} ${free ? "is-exploring" : ""}`}
-      >
-        <div>
-          {free
-            ? "EXPLORING"
-            : checkpoint
-              ? completed + 1 === CHECKPOINT_COUNT
-                ? "FINISH"
-                : "NEXT GATE"
-              : self.leg === "pickup"
-                ? "PICK UP"
-                : "DROP OFF"}{" "}
-          <i /> <strong>{free ? (district?.name ?? "CITY STREETS") : target?.name}</strong>
-        </div>
-        {target && (
-          <>
-            <b>
-              {Math.round(distance)}
-              <small>m</small>
-            </b>
-            <span
-              className="destination-arrow"
-              style={{ transform: `rotate(${arrowAngle}rad)` }}
-              aria-hidden="true"
-            />
-          </>
-        )}
-      </section>
-
-      <section
-        className={`race-panel hud-panel ${timed && remaining <= 30 ? "time-running-out" : ""}`}
-      >
-        <header>
-          <strong>{free ? "CREW" : timed ? "TIME LEFT" : checkpoint ? "SPRINT" : "RACE"}</strong>
-          <span aria-label={free ? "City open" : timed ? "Time remaining" : "Time elapsed"}>
-            {free ? "OPEN" : formatTime(timed ? remaining : elapsed)}
-          </span>
-        </header>
-        {sortedPlayers.slice(0, 5).map((player, index) => (
-          <div className={player.id === self.id ? "is-self" : ""} key={player.id}>
-            <b>
-              {free
-                ? "•"
-                : timed
-                  ? sortedPlayers.findIndex((entry) => entry.deliveries === player.deliveries) + 1
-                  : index + 1}
-            </b>
-            <i style={{ background: player.color }} />
-            <span>{player.name}</span>
-            <em>
-              {free
-                ? "DRIVING"
-                : timed
-                  ? player.deliveries
-                  : `${checkpoint ? player.checkpointIndex : player.deliveries}/${total}`}
-            </em>
-          </div>
-        ))}
-      </section>
-
+      <DestinationBanner mode={mode} self={self} target={target} />
+      <RacePanel mode={mode} self={self} now={now} />
       <section
         className="speed-cluster"
         style={speedStyle}
