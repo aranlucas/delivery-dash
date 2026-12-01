@@ -67,68 +67,93 @@ export function Menu({ onGameIntent }: MenuProps) {
           </ul>
         </section>
 
-        <form
+        <div
           className="start-panel arcade-panel"
           onPointerEnter={onGameIntent}
           onFocusCapture={onGameIntent}
-          onSubmit={(event) => {
-            event.preventDefault();
-            go(randomCode());
-          }}
         >
-          <label htmlFor="driver-name">DRIVER NAME</label>
-          <input
-            id="driver-name"
-            name="driver_name"
-            aria-describedby="driving-requirements"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Enter your name"
-            maxLength={20}
-            autoComplete="off"
-            disabled={connecting}
-          />
-          <fieldset className="mode-picker" disabled={connecting}>
-            <legend>CHOOSE YOUR MODE</legend>
-            <div className="mode-options">
-              {GAME_MODE_IDS.map((id, index) => (
-                <label
-                  className={`mode-option ${mode === id ? "is-selected" : ""}`}
-                  key={id}
-                  style={modeStyle(id)}
-                >
-                  <input
-                    type="radio"
-                    name="game-mode"
-                    value={id}
-                    checked={mode === id}
-                    onChange={() => setMode(id)}
-                  />
-                  <span className="mode-number" aria-hidden="true">
-                    0{index + 1}
-                  </span>
-                  <strong>{GAME_MODES[id].name}</strong>
-                  <small>{GAME_MODES[id].tagline}</small>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <p className="mode-description" aria-live="polite">
-            {GAME_MODES[mode].description}
-          </p>
-          <button
-            className="arcade-button arcade-button-primary"
-            type="submit"
-            disabled={!name.trim() || connecting}
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              go(randomCode());
+            }}
           >
-            {connecting ? "CONNECTING…" : mode === "free" ? "EXPLORE THE CITY" : "START A NEW RACE"}
-          </button>
+            <label htmlFor="driver-name">DRIVER NAME</label>
+            <input
+              id="driver-name"
+              name="driver_name"
+              aria-describedby="driving-requirements"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Enter your name"
+              maxLength={20}
+              autoComplete="off"
+              disabled={connecting}
+            />
+            <fieldset className="mode-picker" disabled={connecting}>
+              <legend>CHOOSE YOUR MODE</legend>
+              <div className="mode-options">
+                {GAME_MODE_IDS.map((id, index) => (
+                  <label
+                    className={`mode-option ${mode === id ? "is-selected" : ""}`}
+                    key={id}
+                    style={modeStyle(id)}
+                  >
+                    <input
+                      type="radio"
+                      name="game-mode"
+                      value={id}
+                      checked={mode === id}
+                      onChange={() => setMode(id)}
+                    />
+                    <span className="mode-number" aria-hidden="true">
+                      0{index + 1}
+                    </span>
+                    <strong>{GAME_MODES[id].name}</strong>
+                    <small>{GAME_MODES[id].tagline}</small>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <p className="mode-description" aria-live="polite">
+              {GAME_MODES[mode].description}
+            </p>
+            <button
+              className="arcade-button arcade-button-primary"
+              type="submit"
+              disabled={!name.trim() || connecting}
+            >
+              {connecting
+                ? "CONNECTING…"
+                : mode === "free"
+                  ? "EXPLORE THE CITY"
+                  : "START A NEW RACE"}
+            </button>
+          </form>
           <div className="join-divider">
             <span>JOIN A CREW · PLAY THEIR MODE</span>
           </div>
-          <div className="join-row">
+          <form
+            className="join-row"
+            onSubmit={(event) => {
+              event.preventDefault();
+
+              if (code.length === 4) {
+                go(code);
+              }
+            }}
+          >
+            <label htmlFor="room-code" id="room-format">
+              Room code · 4 letters
+            </label>
             <input
+              id="room-code"
               aria-label="Room code"
+              aria-describedby="room-format"
+              autoCapitalize="characters"
+              spellCheck={false}
+              enterKeyHint="go"
+              disabled={connecting}
               name="room_code"
               autoComplete="off"
               value={code}
@@ -140,24 +165,23 @@ export function Menu({ onGameIntent }: MenuProps) {
                     .slice(0, 4),
                 )
               }
-              placeholder="ROOM"
+              placeholder="ABCD"
               inputMode="text"
             />
             <button
               className="arcade-button arcade-button-secondary"
-              type="button"
+              type="submit"
               disabled={!name.trim() || code.length !== 4 || connecting}
-              onClick={() => go(code)}
             >
               JOIN
             </button>
-          </div>
+          </form>
           {error ? (
             <p className="arcade-error" role="alert">
               {error}
             </p>
           ) : null}
-        </form>
+        </div>
       </section>
     </main>
   );

@@ -23,7 +23,11 @@ test("create Free Drive, start, inspect the city and leave", async ({ app, scree
   await expect(screen.getByLabel("DRIVER NAME", { exact: true })).toBeVisible();
 });
 
-test("joining an existing room adopts its mode and shows both members", async ({ app, screen }) => {
+test("joining an existing room adopts its mode and shows both members", async ({
+  app,
+  browser,
+  screen,
+}) => {
   const socket = new WebSocket(app.baseUrl.replace("http:", "ws:") + "/api/room/JOIN/ws");
 
   try {
@@ -48,7 +52,7 @@ test("joining an existing room adopts its mode and shows both members", async ({
     await screen.getByText(/^Delivery Race$/i).click();
     await expect(screen.getByRole("radio", /Delivery Race/)).toBeChecked();
     await screen.getByLabel("Room code", { exact: true }).fill("JOIN");
-    await screen.getByRole("button", "JOIN", { exact: true }).click();
+    await browser.keyboard.press("Enter");
     await expect(screen.getByText("Host", { exact: true })).toBeVisible();
     await expect(screen.getByText("Guest", { exact: true })).toBeVisible();
     await expect(screen.getByRole("button", "READY TO EXPLORE", { exact: true })).toBeVisible();
