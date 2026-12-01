@@ -79,9 +79,10 @@ server generate the same city and orders from a shared seed.
 
 Room state and phase alarms commit together before clients receive a transition. Durable Object
 alarms and WebSocket attachments let rooms recover across hibernation; an in-memory timer or
-player map alone cannot preserve that behavior. Wire types and validation live in
-[`protocol.ts`](src/shared/protocol.ts) and [`wire-schema.ts`](src/shared/wire-schema.ts);
-room behavior lives in [`room-core.ts`](src/worker/room-core.ts).
+player map alone cannot preserve that behavior. [`wire-schema.ts`](src/shared/wire-schema.ts)
+defines the validators and infers the message and attachment types. [`protocol.ts`](src/shared/protocol.ts)
+re-exports the message types alongside shared game constants. Room behavior lives in
+[`room-core.ts`](src/worker/room-core.ts).
 
 ## Deploy
 

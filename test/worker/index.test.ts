@@ -33,10 +33,9 @@ function required<T>(value: T | null | undefined): T {
   return value;
 }
 
-interface RawReadiness {
-  t: "ready";
-  ready: unknown;
-}
+type RawClientMessage =
+  | { t: "ready"; ready: unknown }
+  | { t: "join"; name: unknown; mode?: unknown; obsoleteField?: boolean };
 
 type Failure = "setAlarm" | "deleteAlarm" | "commit" | "put" | "deleteAll";
 
@@ -174,7 +173,7 @@ async function setup(t: TestContext, mode: GameMode = "rush") {
     evict,
     alarm,
     remove: (index: number) => room.webSocketClose(sockets[index]),
-    raw: (index: number, message: RawReadiness) =>
+    raw: (index: number, message: RawClientMessage) =>
       room.webSocketMessage(sockets[index], JSON.stringify(message)),
     async start() {
       await send(0, { t: "ready", ready: true });
@@ -499,6 +498,27 @@ test("failed readiness write leaves the live roster unchanged", async (t) => {
     game.storage.room().players[required(game.sockets[0].attachment).playerId].ready,
     false,
   );
+});
+
+test("join reports the name error first and accepts an omitted mode with extra fields", async (t) => {
+  const game = await setup(t);
+
+  const before = game.storage.room();
+  const socket = new Socket();
+  game.sockets.push(socket);
+  await game.raw(2, { t: "join", name: 42, mode: null });
+  await game.raw(2, { t: "join", name: "Third", mode: null });
+  assert.deepEqual(socket.messages, [
+    { t: "error", message: "Invalid player name." },
+    { t: "error", message: "Invalid game mode." },
+  ]);
+  assert.equal(socket.attachment, null);
+  assert.deepEqual(game.storage.room(), before);
+
+  await game.raw(2, { t: "join", name: "Third", obsoleteField: true });
+  const id = required(socket.deserializeAttachment()).playerId;
+  assert.equal(game.storage.room().players[id].name, "Third");
+  assert.equal(game.storage.room().mode, before.mode);
 });
 
 test("failed join write retries membership before welcome", async (t) => {
