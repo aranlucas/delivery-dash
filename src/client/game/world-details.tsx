@@ -38,6 +38,14 @@ const RELATIVE_PLACEMENTS: Record<(typeof CITY_ZONES)[number]["id"], RelativePla
   skyline: [{ model: "plaza", position: [32, 0, 36], rotation: [0, 0, 0] }],
   freight: [{ model: "plaza", position: [-32, 0, 36], rotation: [0, 0, 0] }],
   stunt: [{ model: "plaza", position: [32, 0, 36], rotation: [0, 0, 0] }],
+  // Sky Jump keeps its launch lane clear; the stands look across it from both outer corners.
+  megaramp: [
+    { model: "plaza", position: [-32, 0, 36], rotation: [0, 0, 0] },
+    { model: "plaza", position: [32, 0, -36], rotation: [0, Math.PI, 0] },
+  ],
+  bowl: [
+    { model: "market", position: [-34, 0, -36], rotation: [0, 0.2, 0], scale: [0.7, 0.7, 0.7] },
+  ],
 };
 
 const WORLD_PLACEMENTS: Record<WorldModel, StaticInstance[]> = {

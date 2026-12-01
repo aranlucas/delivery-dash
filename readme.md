@@ -26,9 +26,24 @@ The first driver sets the room's mode. Joining drivers use that same mode. Ready
 
 Drive with **WASD** or the **arrow keys**, hold **Space** to drift and release it for a charged rush, and hold **Shift** to boost. The cyan checkpoint gates are passable markers; delivery modes use orange pickup and green drop-off markers.
 
+The taxi has a few moves of its own:
+
+| Move       | How                                                                                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hop        | Tap **E** to pop about 1.5 m up: clear parked cars, or leapfrog a moving one for a bonus.                                                                           |
+| Lip ollie  | Hop at the top of a kicker to add your hop to the launch.                                                                                                           |
+| Air tricks | In the air, tap **Space** + steer to spin, **Space** + up/down to front/backflip, or **Shift** + steer to barrel roll. A started trick always finishes a full turn. |
+| Landing    | Land upright and facing your momentum for boost and a delivery rush. Touch down mid-rotation and you wipe out.                                                      |
+| Slipstream | Tuck in behind traffic or a rival to refill boost, then swerve out of the wake for a slingshot.                                                                     |
+
+The island is a 20 × 20 grid of blocks with seven landmark plazas, four stacked expressways at
+11, 15, 19 and 24 m, and **Sky Jump**: two mega kickers with a raised launch allowance. **Drift
+Bowl** rings its drift circuit with tangential boost strips. The minimap follows your car and pins
+an off-map destination to its rim.
+
 Press **V** or choose **City View** above the minimap to inspect the whole island. Drag to orbit,
 right-drag to pan, and scroll to zoom. The camera panel includes an overhead view, your car, and
-all five landmarks; **Home** fits the island again. **Esc** or **V** returns to driving immediately.
+all seven landmarks; **Home** fits the island again. **Esc** or **V** returns to driving immediately.
 Your car stays in place during inspection while the room's session continues.
 
 For planned work, see the [feature roadmap](ROADMAP.md) and [arcade art direction](design/arcade-direction.md).

@@ -1,6 +1,8 @@
-import { useLayoutEffect, type RefObject } from "react";
+import { useFrame } from "@react-three/fiber";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import * as THREE from "three";
 import type { AABB } from "../../../shared/city";
+import { DRAW_EVERYTHING, drawRadius, shouldRecull, type CullState } from "./draw-distance";
 
 export type Instance = {
   pos: [number, number, number];
@@ -10,7 +12,32 @@ export type Instance = {
   color?: string;
 };
 
-export function useInstances(ref: RefObject<THREE.InstancedMesh | null>, items: Instance[]) {
+/** Draw distances for street-level props: past these they are a few pixels inside the fog. */
+export const PROP_DRAW_DISTANCE = 340;
+
+export const TREE_DRAW_DISTANCE = 460;
+
+/** Full transform and colour tables, kept so a culled batch can be repacked without recomputing. */
+type InstanceTable = {
+  matrices: Float32Array;
+  colors: Float32Array | undefined;
+  xs: Float32Array;
+  zs: Float32Array;
+  last: CullState;
+};
+
+/**
+ * Upload a static batch. With a `drawDistance`, only instances within that distance of the camera
+ * are drawn, so a large island's props do not all cost vertex and shadow work every frame. The
+ * range grows with camera height, so City View's overview still shows everything.
+ */
+export function useInstances(
+  ref: RefObject<THREE.InstancedMesh | null>,
+  items: Instance[],
+  drawDistance?: number,
+) {
+  const table = useRef<InstanceTable | undefined>(undefined);
+
   useLayoutEffect(() => {
     const mesh = ref.current;
 
@@ -50,9 +77,65 @@ export function useInstances(ref: RefObject<THREE.InstancedMesh | null>, items: 
       mesh.instanceColor.needsUpdate = true;
     }
 
+    // Bounds cover every instance, so they stay valid (if generous) whatever subset is drawn.
     mesh.computeBoundingBox();
     mesh.computeBoundingSphere();
-  }, [ref, items]);
+
+    table.current = drawDistance
+      ? {
+          matrices: Float32Array.from(mesh.instanceMatrix.array),
+          colors: mesh.instanceColor ? Float32Array.from(mesh.instanceColor.array) : undefined,
+          xs: Float32Array.from(items, (item) => item.pos[0]),
+          zs: Float32Array.from(items, (item) => item.pos[2]),
+          last: { x: Number.NaN, z: Number.NaN, radius: 0, time: -Infinity },
+        }
+      : undefined;
+  }, [ref, items, drawDistance]);
+
+  useFrame(({ camera, clock }) => {
+    const mesh = ref.current;
+    const full = table.current;
+
+    if (!mesh || !full || !drawDistance) {
+      return;
+    }
+
+    const { x, y, z } = camera.position;
+    const radius = drawRadius(drawDistance, y);
+
+    if (!shouldRecull(full.last, x, z, radius, clock.elapsedTime)) {
+      return;
+    }
+
+    const matrices = mesh.instanceMatrix.array;
+    const colors = mesh.instanceColor?.array;
+    const limit = radius >= DRAW_EVERYTHING ? Infinity : radius * radius;
+    let drawn = 0;
+
+    for (let index = 0; index < full.xs.length; index++) {
+      const dx = full.xs[index] - x;
+      const dz = full.zs[index] - z;
+
+      if (dx * dx + dz * dz > limit) {
+        continue;
+      }
+
+      matrices.set(full.matrices.subarray(index * 16, index * 16 + 16), drawn * 16);
+
+      if (colors && full.colors) {
+        colors.set(full.colors.subarray(index * 3, index * 3 + 3), drawn * 3);
+      }
+
+      drawn++;
+    }
+
+    mesh.count = drawn;
+    mesh.instanceMatrix.needsUpdate = true;
+
+    if (mesh.instanceColor) {
+      mesh.instanceColor.needsUpdate = true;
+    }
+  });
 }
 
 /** Box instance that exactly fills a solid AABB, so visuals and collision never disagree. */

@@ -69,6 +69,11 @@ export function rushRewardForCharge(charge: number): RushReward | undefined {
   return undefined;
 }
 
+/** The burst a stunt pays out directly, without charging a drift for it. */
+export function rushRewardForTier(tier: Exclude<RushTier, 0>): RushReward {
+  return RUSH_REWARDS[tier - 1];
+}
+
 export function rushTierForCharge(charge: number): RushTier {
   return rushRewardForCharge(charge)?.tier ?? 0;
 }
