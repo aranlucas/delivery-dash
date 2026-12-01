@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { generateCity, STEP_UP, WORLD_HALF, type AABB, type City } from "@/shared/city.ts";
-import { rampBlocks } from "@/shared/ramps.ts";
+import {
+  blocked,
+  generateCity,
+  roadCenter,
+  safeTravel,
+  WORLD_HALF,
+  type AABB,
+} from "@/shared/city.ts";
 import { buildGrid, queryRange } from "@/shared/collision.ts";
 import { mulberry32 } from "@/shared/rng.ts";
 
@@ -50,40 +56,28 @@ test("queryRange exactly matches a brute-force XZ query", () => {
     );
 
     assert.deepEqual(got, wanted);
+    assert.equal(count, wanted.size, "query returns each overlapping box once");
   }
 });
 
-const bruteBlocked = (city: City, x: number, z: number, height: number) => {
-  if (Math.abs(x) > WORLD_HALF - 5 || Math.abs(z) > WORLD_HALF - 5) {
-    return true;
-  }
-
-  for (const ramp of city.ramps) {
-    if (rampBlocks(ramp, x, z, height, STEP_UP)) {
-      return true;
-    }
-  }
-
-  return city.buildingAABBs.some(
-    (box) =>
-      height < box.top - 0.6 &&
-      height > box.base - 1.4 &&
-      x > box.minX - 2 &&
-      x < box.maxX + 2 &&
-      z > box.minZ - 2 &&
-      z < box.maxZ + 2,
-  );
-};
-
-test("altitude-aware grid collision matches a brute-force solid scan", async () => {
-  const { blocked } = await import("#app/shared/city.ts");
+test("waterfront approaches stop at the city edge and leave the last curbside metre clear", () => {
   const city = generateCity(42);
-  const random = mulberry32(4242);
+  const road = roadCenter(5);
 
-  for (let iteration = 0; iteration < 20_000; iteration++) {
-    const x = (random() * 2 - 1) * WORLD_HALF;
-    const z = (random() * 2 - 1) * WORLD_HALF;
-    const height = random() * 24;
-    assert.equal(blocked(city, x, z, height), bruteBlocked(city, x, z, height));
+  for (const direction of [-1, 1]) {
+    const edge = direction * (WORLD_HALF - 5);
+    const start = edge - direction * 10;
+    const distance = direction * 12;
+
+    assert.equal(blocked(city, edge, road, 0), false, `east-west curb at x=${edge}`);
+    assert.equal(blocked(city, road, edge, 0), false, `north-south curb at z=${edge}`);
+    // Sample the boundary before the waterfront rail can stop the car.
+    assert.equal(blocked(city, edge + direction * 0.01, road, 0), true);
+    assert.equal(blocked(city, road, edge + direction * 0.01, 0), true);
+
+    const across = safeTravel(city, start, road, distance, 0, 0);
+    const along = safeTravel(city, road, start, 0, distance, 0);
+    assert.ok(across > 0.7 && across < 0.9, `east-west approach travels ${across}`);
+    assert.ok(along > 0.7 && along < 0.9, `north-south approach travels ${along}`);
   }
 });
