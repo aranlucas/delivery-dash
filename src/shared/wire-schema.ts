@@ -35,9 +35,15 @@ export const attachmentSchema = z.object({ playerId: z.string() });
 
 export const clientEnvelopeSchema = z.looseObject({ t: z.string() });
 
-export const readySchema = z.object({ t: z.literal("ready"), ready: z.boolean() });
-
 export const playerNameSchema = z.string();
+
+export const joinSchema = z.object({
+  t: z.literal("join"),
+  name: playerNameSchema,
+  mode: modeSchema.optional(),
+});
+
+export const readySchema = z.object({ t: z.literal("ready"), ready: z.boolean() });
 
 export const positionSchema = z.object({
   t: z.literal("pos"),
@@ -92,5 +98,14 @@ export type Leg = z.infer<typeof legSchema>;
 export type PlayerPub = z.infer<typeof playerSchema>;
 
 export type Standing = z.infer<typeof standingSchema>;
+
+export type Attachment = z.infer<typeof attachmentSchema>;
+
+export type PositionMessage = z.infer<typeof positionSchema>;
+
+export type ClientMessage =
+  | z.infer<typeof joinSchema>
+  | z.infer<typeof readySchema>
+  | PositionMessage;
 
 export type ServerMessage = z.infer<typeof serverMessageSchema>;

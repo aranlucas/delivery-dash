@@ -5,7 +5,6 @@ import {
   FINISH_LINGER_MS,
   MAX_PLAYERS,
   TARGET_RADIUS,
-  type ClientMessage,
   type Phase,
   type PlayerPub,
   type ServerMessage,
@@ -31,9 +30,11 @@ import {
 import {
   attachmentSchema,
   clientEnvelopeSchema,
-  playerNameSchema,
+  joinSchema,
   positionSchema,
   readySchema,
+  type Attachment,
+  type PositionMessage,
 } from "../shared/wire-schema.ts";
 
 type Player = Omit<PlayerPub, "id">;
@@ -49,8 +50,6 @@ export type RoomState = {
   rematchAt?: number;
   standings?: Standing[];
 };
-
-export type Attachment = { playerId: string };
 
 const PALETTE = [
   "#eb1700",
@@ -92,12 +91,6 @@ interface RoomWorld {
   seed: number;
   city: City;
   orders: Order[];
-}
-
-type PositionMessage = Extract<ClientMessage, PositionTag>;
-
-interface PositionTag {
-  t: "pos";
 }
 
 interface ProgressTag {
@@ -298,7 +291,7 @@ export class RaceRoomCore {
     const playerId = this.playerId(socket);
 
     if (parsed.t === "join") {
-      const name = playerNameSchema.safeParse(parsed.name);
+      const name = joinSchema.shape.name.safeParse(parsed.name);
 
       if (!name.success) {
         this.send(socket, { t: "error", message: "Invalid player name." });
@@ -306,13 +299,15 @@ export class RaceRoomCore {
         return;
       }
 
-      if (parsed.mode !== undefined && !isGameMode(parsed.mode)) {
+      const mode = joinSchema.shape.mode.safeParse(parsed.mode);
+
+      if (!mode.success) {
         this.send(socket, { t: "error", message: "Invalid game mode." });
 
         return;
       }
 
-      await this.join(socket, name.data, parsed.mode);
+      await this.join(socket, name.data, mode.data);
 
       return;
     }
