@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { blocked, generateCity, groundHeightAt, roadCenter } from "@/shared/city.ts";
-import { findCarRecovery, isRecoverySpotClear } from "@/client/game/car-recovery.ts";
+import { blocked, generateCity, groundHeightAt, roadCenter, safeTravel } from "@/shared/city.ts";
+import { findCarRecovery } from "@/client/game/car-recovery.ts";
 
 test("recovery from buildings, ramps, roofs and map edges finds a flat clear nearby street", () => {
   for (const seed of [1, 99, 777, 2026, 12345]) {
@@ -20,7 +20,18 @@ test("recovery from buildings, ramps, roofs and map edges finds a flat clear nea
       const recovered = findCarRecovery(city, { ...pose, yaw: Math.PI / 4 }, fallback);
       assert.equal(blocked(city, recovered.x, recovered.z, 0), false, `seed ${seed}`);
       assert.equal(groundHeightAt(city, recovered.x, recovered.z, 0), 0);
-      assert.ok(isRecoverySpotClear(city, recovered.x, recovered.z, []));
+      assert.equal(
+        safeTravel(
+          city,
+          recovered.x,
+          recovered.z,
+          Math.sin(recovered.yaw),
+          Math.cos(recovered.yaw),
+          0,
+        ),
+        1,
+        `seed ${seed} recovery leaves no room to drive forward`,
+      );
       assert.ok(Math.hypot(recovered.x - pose.x, recovered.z - pose.z) < 85);
     }
   }
@@ -39,6 +50,11 @@ test("a clear street preserves the driving direction and avoids nearby traffic",
   ];
 
   const away = findCarRecovery(city, pose, pose, traffic);
-  assert.ok(isRecoverySpotClear(city, away.x, away.z, traffic));
-  assert.ok(Math.hypot(away.x - pose.x, away.z - pose.z) >= 7);
+
+  for (const car of traffic) {
+    assert.ok(
+      Math.hypot(away.x - car.x, away.z - car.z) >= 7,
+      "recovery lands too close to traffic",
+    );
+  }
 });

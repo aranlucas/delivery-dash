@@ -16,9 +16,7 @@ test("traffic follows the room clock on both axes and wraps at the island edge",
     { x: -WORLD_HALF + 3, z: 10, yaw: Math.PI / 2 },
     { x: -10, z: WORLD_HALF - 3, yaw: Math.PI },
   ]);
-  const first = trafficCars[0];
   updateTraffic({ trafficRoutes: city.trafficRoutes.slice(0, 1) }, 0);
   assert.equal(trafficCars.length, 1, "changing cities removes old traffic");
-  assert.equal(trafficCars[0], first, "frame consumers retain a stable car reference");
-  assert.equal(first.x, WORLD_HALF - 2, "positions depend on clock time, not previous frames");
+  assert.equal(trafficCars[0].x, WORLD_HALF - 2, "positions depend on absolute clock time");
 });

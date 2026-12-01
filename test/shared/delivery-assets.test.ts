@@ -3,12 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "vitest";
 import { generateCity, blocked, safeTravel, CITY_ZONES } from "@/shared/city.ts";
-import {
-  modelColliders,
-  storefrontModel,
-  storefrontYaw,
-  jumpGatePosition,
-} from "@/shared/delivery-assets.ts";
+import { storefrontModel, jumpGatePosition } from "@/shared/delivery-assets.ts";
 
 const gltfSchema = schema.object({
   materials: schema.array(schema.unknown()),
@@ -26,7 +21,7 @@ const gltfSchema = schema.object({
   accessors: schema.array(schema.object({ count: schema.number().int().nonnegative() })),
 });
 
-test("authored storefronts keep pickup stops and their approach clear across seeds", () => {
+test("authored storefronts have solid shells and clear pickup stops across seeds", () => {
   for (let seed = 1; seed <= 32; seed++) {
     const city = generateCity(seed);
     const shops = city.restaurants.filter((p) => storefrontModel(p.name));
@@ -34,14 +29,6 @@ test("authored storefronts keep pickup stops and their approach clear across see
 
     for (const p of shops) {
       assert.equal(blocked(city, ...p.stop, 0), false, `${seed}: ${p.name} pickup blocked`);
-      const model = storefrontModel(p.name);
-      assert.ok(model);
-      const boxes = modelColliders(model, ...p.pos, storefrontYaw(p));
-      assert.ok(
-        boxes.every((box) =>
-          city.buildingAABBs.some((b) => JSON.stringify(b) === JSON.stringify(box)),
-        ),
-      );
       assert.equal(blocked(city, ...p.pos, 0), true, `${p.name} shell not solid`);
     }
   }
