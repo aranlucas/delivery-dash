@@ -4,8 +4,9 @@ Reference concept: [arcade-direction-v1.png](arcade-direction-v1.png).
 
 ## Visual system
 
-- Electric yellow `#ffd400`, traffic orange `#ff7a00`, cyan `#00d9ff`, hot red `#ff4f2e`.
-- Near-black `#12161b` race panels with cream type and hard offset shadows.
+- Electric yellow, traffic orange, cyan, hot red and green on near-black `--ink` panels with
+  cream type and hard offset shadows. The values live as tokens at the top of
+  [`arcade.css`](../src/client/arcade.css).
 - Bold, condensed, italic system typography; skewed silhouettes; checker details.
 - Bright cobalt sky, warm concrete, saturated storefronts, palms, landmarks, and strong road contrast.
 - Three facade families by district: downtown curtain-wall glass, midtown masonry, outskirt stucco.
@@ -27,14 +28,6 @@ Reference concept: [arcade-direction-v1.png](arcade-direction-v1.png).
 2. Order progress at top-left and race standings at top-right.
 3. Speed and boost at bottom-left, city minimap at bottom-right.
 4. Drift and air callouts, combo, and the live air-time gauge at center-bottom.
-
-## Next slices
-
-1. Server-owned fare timer, tips, skill score, and cash-based standings.
-2. Traffic that turns and brakes, plus pedestrians.
-3. Original soundtrack/stingers, richer engine layers, skid marks, impact sparks, and pickup/drop-off celebrations.
-4. Shortcut routes over rooftops. Air tricks (spins, flips, barrel rolls), the hop/lip ollie, and
-   slipstream slingshots have shipped; networking trick rotations to rival clients is still open.
 
 Keep branding, city layouts, characters, and art original. Use the [asset authoring guide](../assets/blender/readme.md)
 for editable sources and runtime constraints.
