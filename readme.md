@@ -84,7 +84,8 @@ The second command also waits for Rush Hour's real three-minute deadline and che
 reconnection and the next round. Without `TEST_GAME_URL`, the runner defaults to
 `http://localhost:5173`.
 
-Browser journeys (create a room, ready up, City View, disconnect and rejoin) run with the
+Browser journeys (start a Free Drive room and open City View, join an existing room, rejoin after
+a dropped connection) run with the
 [e2e](https://www.npmjs.com/package/e2e) runner against a server on `http://127.0.0.1:5173`:
 
 ```bash
@@ -93,8 +94,9 @@ pnpm exec e2e-web install chromium   # once
 pnpm exec e2e run
 ```
 
-CI runs all of the above on every pull request: build, lint, format check, typecheck, unit
-tests, both integration commands, and the browser journeys.
+CI runs on every push to `main` and every non-draft pull request: build, lint, format check,
+typecheck, unit tests, the integration suite with the Rush timer and reconnect checks, and the
+browser journeys.
 
 ## Room authority
 
