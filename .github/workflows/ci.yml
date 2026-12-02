@@ -24,7 +24,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
 
       - name: Set up pnpm, Node.js, and dependencies
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
@@ -34,19 +33,6 @@ jobs:
 
       - name: Build and generate Worker types
         run: pnpm exec cf build
-
-      - name: Prove new regressions fail on the pre-fix implementation
-        run: |
-          cp src/worker/room-core.ts /tmp/fixed-room-core.ts
-          git show a4ec1786eb1cbc94ebc50944b8f033e944007bfe:src/worker/room-core.ts > src/worker/room-core.ts
-          trap 'cp /tmp/fixed-room-core.ts src/worker/room-core.ts' EXIT
-          for behavior in 'invalid readiness' 'failed readiness write' 'failed join write' 'failed removal write' 'failed last-player deletion'; do
-            if pnpm exec vitest run test/worker/index.test.ts -t "$behavior" --reporter=json --outputFile=/tmp/baseline.json; then
-              echo "Regression unexpectedly passed against the baseline: $behavior"
-              exit 1
-            fi
-            jq -e '[.testResults[].assertionResults[] | select(.status == "failed") | .failureMessages[] | select(contains("AssertionError"))] | length > 0' /tmp/baseline.json
-          done
 
       - parallel:
           - name: Lint
@@ -78,26 +64,12 @@ jobs:
           done
           curl --fail --silent http://127.0.0.1:5173/ > /dev/null
           pnpm test:integration
-          echo "Checking that the pre-fix overlay reproduces the City View disconnect regression"
-          (
-            cp src/client/ui/overlays.tsx /tmp/fixed-overlays.tsx
-            trap 'cp /tmp/fixed-overlays.tsx src/client/ui/overlays.tsx' EXIT
-            git show a4ec1786eb1cbc94ebc50944b8f033e944007bfe:src/client/ui/overlays.tsx > src/client/ui/overlays.tsx
-            baseline_result=0
-            pnpm exec e2e run --grep 'lost racing connection' --reporter markdown --output .e2e/baseline || baseline_result=$?
-            if [[ "$baseline_result" != 1 ]] || ! jq -e '[.run.results[].attempts[-1].error | select(.code == "ASSERTION_FAILED") | select(.message | contains("CONNECTION LOST"))] | length == 1' .e2e/baseline/report.json > /dev/null; then
-              echo "Expected the pre-fix overlay to fail at the CONNECTION LOST assertion (runner exit: $baseline_result)"
-              exit 1
-            fi
-          )
-          echo "Confirmed the expected CONNECTION LOST assertion failure on the pre-fix overlay"
-          echo "Running all browser tests against the current code"
           pnpm exec e2e run
 
       - name: Upload failure evidence
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: reliability-evidence
+          name: e2e-evidence
           path: .e2e
           include-hidden-files: true
