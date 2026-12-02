@@ -1,7 +1,7 @@
 import type { E2EConfig } from "e2e";
 import { web } from "@e2e-dev/web";
 
-export default {
+const config: E2EConfig = {
   tests: "test/e2e/**/*.e2e.ts",
   targets: [
     {
@@ -17,4 +17,6 @@ export default {
   trace: "retain-on-failure",
   // Traces and failure screenshots retain evidence without continuous GPU readback.
   video: "off",
-} satisfies E2EConfig;
+};
+
+export default config;
