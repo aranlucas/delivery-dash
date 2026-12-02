@@ -1,34 +1,25 @@
-# Feature roadmap
+# Roadmap
 
-Proposed 2026-10-26. Game work comes after Digits/MCP product priorities.
+## Now
 
-## Outcome
+- **Invite links:** share a URL that opens straight into your room's lobby, no code to read out.
+- **Mode vote in the lobby:** the room picks the next mode between races instead of everyone leaving.
+- **Remembered name:** your driver name is filled in when you come back.
+- **Race recap:** the results screen shows finish times, deliveries and best air trick per driver.
 
-Help a group of friends start and finish a race together with little setup friction.
+## Next
 
-## 1. A clear invitation-to-race journey
+- **See rivals' tricks:** spins, flips and rolls show on other players' screens, not only your own.
+- **Horn:** honk at a friend and everyone nearby hears it.
+- **Gamepad support:** drive, drift, boost, hop and trick with a controller.
+- **Bump rivals:** cars push each other instead of passing through.
+- **Spectate:** watch a race in progress and join the next round.
+- **Checkpoint best times:** beat your own Checkpoint Sprint time and race its ghost.
 
-Offer an explicit room invitation that opens the correct lobby and explains its mode, capacity and current phase. Make the host's next action and each driver's readiness visible.
+## Later
 
-Acceptance:
-
-- A friend can follow the invitation and identify the intended room before joining.
-- Full, missing and already-started rooms have distinct outcomes.
-- A connection interruption explains whether the player can rejoin the existing session.
-- All drivers see the same authoritative start and mode; refreshing does not create a duplicate driver.
-
-Pilot one small friend group. Record time to the first completed race, join failures and host interventions. Do not collect chat or unnecessary identifiers.
-
-## 2. Make the rematch worth choosing
-
-Build on the existing return-to-lobby flow with a readable race recap and an explicit next-mode choice. Explain ties and unfinished drivers using server-recorded outcomes.
-
-Acceptance: the displayed result agrees across clients; a departing host does not strand the remaining group without a clear action.
-
-## 3. Introduce the driving controls gently
-
-Add a short optional practice route for drifting, boosting and finding delivery markers. Reuse the current world before expanding the map.
-
-## Boundaries
-
-Keep social play small. Public matchmaking, global leaderboards, monetization and more world assets are deferred until the group loop works well. The room server remains authoritative; user-facing polish must retain existing protocol validation. Use native runtime and existing test commands. The meaningful signal is that friends complete a session and request another.
+- **Smarter traffic:** cars that turn at junctions and brake for you.
+- **Rooftop shortcuts:** marked routes across roofs between expressways.
+- **Hot Potato mode:** one driver carries the order; bump them to steal it, hold it at the buzzer to win.
+- **Touch controls:** play on a phone or tablet.
+- **More juice:** skid marks, impact sparks, pickup and drop-off celebrations, an original soundtrack.
