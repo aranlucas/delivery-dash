@@ -12,12 +12,7 @@ export type RecoveryPose = { x: number; z: number; yaw: number };
 type NearbyCar = { x: number; z: number };
 
 /** Keep the whole car on a flat, clear street, with room to start driving again. */
-export function isRecoverySpotClear(
-  city: City,
-  x: number,
-  z: number,
-  traffic: readonly NearbyCar[],
-) {
+function isRecoverySpotClear(city: City, x: number, z: number, traffic: readonly NearbyCar[]) {
   if (traffic.some((car) => Math.hypot(car.x - x, car.z - z) < 7)) {
     return false;
   }

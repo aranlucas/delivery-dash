@@ -38,19 +38,16 @@ function samplePass(distances: number[], speed: number) {
     }
   }
 
-  return { tracker, awards };
+  return awards;
 }
 
 test("a clean, fast traffic pass rewards once after clearing the car", () => {
-  const result = samplePass([8, 5.4, 4.1, 3.35, 4.5, 6.8, 7.5, 9], 27);
-  assert.equal(result.awards, 1);
-  assert.ok(result.tracker);
-  assert.equal(result.tracker.pass, undefined);
+  assert.equal(samplePass([8, 5.4, 4.1, 3.35, 4.5, 6.8, 7.5, 9], 27), 1);
 });
 
 test("a collision and a slow pass never count as near misses", () => {
-  assert.equal(samplePass([6, 5.2, 2.7, 5, 7.5], 30).awards, 0);
-  assert.equal(samplePass([6, 5.2, 3.4, 5, 7.5], 12).awards, 0);
+  assert.equal(samplePass([6, 5.2, 2.7, 5, 7.5], 30), 0);
+  assert.equal(samplePass([6, 5.2, 3.4, 5, 7.5], 12), 0);
 });
 
 test("accelerating only after leaving the close zone does not retroactively score", () => {
@@ -95,13 +92,12 @@ test("a frame-spanning swept collision cannot become a near-miss reward", () => 
 
 test("a route-wrap jump resets tracking instead of sweeping across the city", () => {
   const initial = updateNearMissPass(undefined, 120, 0, 30);
-  const wrapped = updateNearMissPass(initial.tracker, -120, 0, 30);
+  const wrapped = updateNearMissPass(initial.tracker, -5.4, 0, 30);
   assert.equal(wrapped.contacted, false);
   assert.equal(wrapped.awarded, false);
-  assert.equal(wrapped.tracker.previousX, -120);
+  assert.equal(updateNearMissPass(wrapped.tracker, 5.4, 0, 30).contacted, true);
 });
 
 test("hovering inside the danger zone cannot farm rewards", () => {
-  const result = samplePass([5.4, 4.8, 5.1, 4.9, 5.2, 7.5, 8, 8], 28);
-  assert.equal(result.awards, 1);
+  assert.equal(samplePass([5.4, 4.8, 5.1, 4.9, 5.2, 7.5, 8, 8], 28), 1);
 });

@@ -1,24 +1,27 @@
 import { BOOST_MAX_SPEED, CAR_ORIGIN_HEIGHT as RIDE_HEIGHT } from "../../shared/vehicle";
 import { useFrame } from "@react-three/fiber";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
 import { TICK_HZ, type Phase } from "../../shared/protocol";
-import { blocked, groundHeightAt, safeTravel, type City } from "../../shared/city";
+import { blocked, groundHeightAt, safeTravel, type City, type Ramp } from "../../shared/city";
 import { crossesLanding, rampSurface } from "../../shared/ramps";
 import { crossesBoostPad } from "../../shared/boost-pads";
 import { send } from "../net";
+import { remotePositions, useGameStore } from "../store";
 import {
   MAX_TRAFFIC_SWEEP,
   NEAR_MISS_EXIT_RADIUS,
   TRAFFIC_CONTACT_RADIUS,
   addDriftCharge,
   rushRewardForCharge,
+  rushRewardForTier,
   rushTierForCharge,
   updateNearMissPass,
   type NearMissTracker,
   type RushTier,
 } from "./arcade-rewards";
 import {
+  type CarPose,
   resetTelemetry,
   drivingRequests,
   drivingTelemetry,
@@ -28,6 +31,16 @@ import {
 } from "./driving-state";
 import { findCarRecovery, type RecoveryPose } from "./car-recovery";
 import { trafficCars } from "./traffic";
+import {
+  countTricks,
+  createAirTricks,
+  landAirTricks,
+  stepAirTricks,
+  trickLabel,
+  trickScore,
+  type AirTricks,
+} from "./air-tricks";
+import { MAX_DRAFT, inSlipstream, pulledOutOfSlipstream, slingshotFor } from "./slipstream";
 
 const FORWARD_ACCELERATION = 31;
 
@@ -57,7 +70,27 @@ const MAX_LAUNCH_SPEED = 20;
 /** A rise bigger than this in one frame is a ledge to step onto, not a slope to ride off. */
 const LEDGE_SNAP = 1.4;
 
-const AIR_STEER_RATE = 1.05;
+const AIR_STEER_RATE = 1.5;
+
+/** Hydraulic hop: about 1.5 m of lift, enough to clear a parked car or a traffic roof. */
+const HOP_SPEED = 12;
+
+/** Hopping while a ramp is already throwing the car up adds less, but on top of the launch. */
+const OLLIE_BONUS = 9;
+
+const HOP_COOLDOWN = 0.45;
+
+/** A hop pressed just before the wheels touch still fires, so landings can chain into hops. */
+const HOP_BUFFER = 0.18;
+
+/** Wheels this far up clear a traffic car's roof instead of hitting it. */
+const LEAPFROG_HEIGHT = 1.1;
+
+const SLIPSTREAM_RECHARGE = 22;
+
+const TAU = Math.PI * 2;
+
+const wrapAngle = (angle: number) => angle - TAU * Math.round(angle / TAU);
 
 const BOOST_PAD_IMPULSE = 13;
 
@@ -80,6 +113,7 @@ const CONTROL_KEYS = new Set([
   " ",
   "shift",
   "r",
+  "e",
 ]);
 
 const approachZero = (value: number, amount: number) =>
@@ -139,16 +173,56 @@ function unstick(city: City, pose: HorizontalPosition, height: number, step: num
   return false;
 }
 
-function isClimbingRamp(city: City, x: number, z: number, ground: number): boolean {
+function rampUnder(city: City, x: number, z: number, ground: number): Ramp | undefined {
   for (const ramp of city.ramps) {
     const rampGround = rampSurface(ramp, x, z);
 
     if (rampGround !== undefined && Math.abs(rampGround - ground) < 1e-4) {
-      return true;
+      return ramp;
     }
   }
 
-  return false;
+  return undefined;
+}
+
+type DraftLeader = { kind: "traffic"; index: number } | { kind: "rival"; id: string };
+
+function leaderPose(leader: DraftLeader) {
+  return leader.kind === "traffic" ? trafficCars[leader.index] : remotePositions.get(leader.id);
+}
+
+/** Street traffic only drives at ground level; rivals count at any height they share with us. */
+function findDraftLeader(
+  own: CarPose,
+  onStreet: boolean,
+  selfId: string | undefined,
+): DraftLeader | undefined {
+  if (onStreet) {
+    for (let index = 0; index < trafficCars.length; index++) {
+      if (inSlipstream(own, trafficCars[index])) {
+        return { kind: "traffic", index };
+      }
+    }
+  }
+
+  for (const [id, pose] of remotePositions) {
+    if (id !== selfId && Math.abs(pose.y - own.y) < 1.5 && inSlipstream(own, pose)) {
+      return { kind: "rival", id };
+    }
+  }
+
+  return undefined;
+}
+
+/** Counts each traffic car once per flight, however many frames the car spends above it. */
+function leapfrogOver(cleared: Set<number>, index: number, distance: number) {
+  if (distance >= TRAFFIC_CONTACT_RADIUS || cleared.has(index)) {
+    return false;
+  }
+
+  cleared.add(index);
+
+  return true;
 }
 
 const airCallout = (seconds: number) => {
@@ -173,6 +247,14 @@ export type OwnCarProps = {
   controlsEnabled?: boolean;
 };
 
+function createDrivingVectors() {
+  return {
+    velocity: new THREE.Vector2(),
+    forwardVector: new THREE.Vector2(),
+    rightVector: new THREE.Vector2(),
+  };
+}
+
 export function useOwnCarController({
   spawn,
   spawnYaw = 0,
@@ -182,13 +264,11 @@ export function useOwnCarController({
 }: OwnCarProps) {
   const group = useRef<THREE.Group>(null);
   const visual = useRef<THREE.Group>(null);
-  const velocityRef = useRef<THREE.Vector2>(null);
-  const forwardVectorRef = useRef<THREE.Vector2>(null);
-  const rightVectorRef = useRef<THREE.Vector2>(null);
+  const vectors = useRef<ReturnType<typeof createDrivingVectors> | null>(null);
 
-  velocityRef.current ??= new THREE.Vector2();
-  forwardVectorRef.current ??= new THREE.Vector2();
-  rightVectorRef.current ??= new THREE.Vector2();
+  useLayoutEffect(() => {
+    vectors.current = createDrivingVectors();
+  }, []);
 
   const driftGrace = useRef(0);
   const driftHold = useRef(0);
@@ -210,6 +290,13 @@ export function useOwnCarController({
   const airborne = useRef(false);
   const padCooldown = useRef(0);
   const pitch = useRef(0);
+  const tricks = useRef<AirTricks>(createAirTricks());
+  const hopBuffer = useRef(0);
+  const hopCooldown = useRef(0);
+  const leapfrogged = useRef(new Set<number>());
+  /** Keys pressed since takeoff; only these can start a trick. */
+  const airKeys = useRef(new Set<string>());
+  const draftLeader = useRef<DraftLeader | undefined>(undefined);
   const seenRecovery = useRef(drivingRequests.recovery);
   const driving = controlsEnabled && (phase === "racing" || phase === "lobby");
   const spawnX = spawn[0];
@@ -217,7 +304,6 @@ export function useOwnCarController({
 
   const reset = useCallback(
     (destination?: RecoveryPose, refillBoost = true) => {
-      const velocity = (velocityRef.current ??= new THREE.Vector2());
       const boost = drivingTelemetry.boost;
       ownPose.x = destination?.x ?? spawnX;
       ownPose.z = destination?.z ?? spawnZ;
@@ -226,7 +312,7 @@ export function useOwnCarController({
       ownPose.speed = 0;
       wheelDrive.speed = 0;
       sent.current = 0;
-      velocity.set(0, 0);
+      vectors.current?.velocity.set(0, 0);
       driftGrace.current = 0;
       driftHold.current = 0;
       rewardCalloutHold.current = 0;
@@ -238,6 +324,11 @@ export function useOwnCarController({
       vertical.current = 0;
       airborne.current = false;
       padCooldown.current = 0;
+      tricks.current = createAirTricks();
+      hopBuffer.current = 0;
+      hopCooldown.current = 0;
+      leapfrogged.current.clear();
+      draftLeader.current = undefined;
       resetTelemetry();
 
       if (!refillBoost) {
@@ -288,7 +379,19 @@ export function useOwnCarController({
         return;
       }
 
+      if (key === "e") {
+        if (!event.repeat) {
+          hopBuffer.current = HOP_BUFFER;
+        }
+
+        return;
+      }
+
       pressed.add(key);
+
+      if (airborne.current && !event.repeat) {
+        airKeys.current.add(key);
+      }
     };
 
     const keyUp = (event: KeyboardEvent) => pressed.delete(event.key.toLowerCase());
@@ -331,10 +434,11 @@ export function useOwnCarController({
     }
   }, [phase, reset]);
   useFrame((state, dt) => {
-    velocityRef.current ??= new THREE.Vector2();
-    const velocity = velocityRef.current;
-    const forwardVector = (forwardVectorRef.current ??= new THREE.Vector2());
-    const rightVector = (rightVectorRef.current ??= new THREE.Vector2());
+    if (!vectors.current) {
+      return;
+    }
+
+    const { velocity, forwardVector, rightVector } = vectors.current;
     const d = Math.min(dt, 0.05);
     drivingTelemetry.padPulse = Math.max(0, drivingTelemetry.padPulse - d);
     drivingTelemetry.recoverySeconds = Math.max(0, drivingTelemetry.recoverySeconds - d);
@@ -384,8 +488,29 @@ export function useOwnCarController({
       const speedBeforeSteer = velocity.length();
 
       if (flying) {
-        // Mid-air the wheels have nothing to bite: steering only aims the landing.
-        ownPose.yaw += steer * AIR_STEER_RATE * d;
+        // Mid-air the wheels have nothing to bite. Plain steering aims the landing. Tricks need
+        // keys pressed during this flight, so a held throttle or a drift carried off a lip never
+        // starts one: Space + steer spins, Space + a fresh up/down flips, Shift + steer rolls.
+        const fresh = (...keys: string[]) =>
+          keys.some((key) => pressed.has(key) && airKeys.current.has(key));
+
+        const spinning = fresh(" ");
+        const rolling = !spinning && fresh("shift");
+        const flip = fresh("w", "arrowup") ? 1 : fresh("s", "arrowdown") ? -1 : 0;
+
+        ownPose.yaw += stepAirTricks(
+          tricks.current,
+          {
+            spin: spinning ? steer : 0,
+            flip: spinning ? flip : 0,
+            roll: rolling ? steer : 0,
+          },
+          d,
+        );
+
+        if (!spinning && !rolling) {
+          ownPose.yaw += steer * AIR_STEER_RATE * d;
+        }
       } else {
         const steeringAuthority = THREE.MathUtils.clamp(speedBeforeSteer / 3, 0, 1);
 
@@ -482,7 +607,7 @@ export function useOwnCarController({
 
       if (travelX < 1) {
         const impact = Math.abs(velocity.x);
-        velocity.x *= -COLLISION_BOUNCE;
+        velocity.setX(velocity.x * -COLLISION_BOUNCE);
         rush.current.remaining = 0;
         rush.current.tier = 0;
         driftCharge.current = 0;
@@ -506,7 +631,7 @@ export function useOwnCarController({
 
       if (travelZ < 1) {
         const impact = Math.abs(velocity.y);
-        velocity.y *= -COLLISION_BOUNCE;
+        velocity.setY(velocity.y * -COLLISION_BOUNCE);
         rush.current.remaining = 0;
         rush.current.tier = 0;
         driftCharge.current = 0;
@@ -526,8 +651,11 @@ export function useOwnCarController({
       // A close traffic pass pays only after the player exits cleanly. Contact
       // still shoves the taxi and invalidates that pass.
       let nearMissAwards = 0;
+      let leapfrogs = 0;
 
       if (surface.current < 2) {
+        const overhead = airborne.current && surface.current > LEAPFROG_HEIGHT;
+
         for (let index = 0; index < trafficCars.length; index++) {
           const car = trafficCars[index];
 
@@ -535,6 +663,15 @@ export function useOwnCarController({
           const dz = ownPose.z - car.z;
 
           const distance = Math.hypot(dx, dz);
+
+          // A hop that carries the wheels over a roof is a leapfrog, not a collision.
+          if (overhead) {
+            nearMisses.current.delete(index);
+            leapfrogs += Number(leapfrogOver(leapfrogged.current, index, distance));
+
+            continue;
+          }
+
           const existingPass = nearMisses.current.get(index);
 
           // A distant car cannot reach the reward zone in one valid sweep.
@@ -560,6 +697,8 @@ export function useOwnCarController({
             rush.current.remaining = 0;
             rush.current.tier = 0;
             driftCharge.current = 0;
+            drivingTelemetry.draft = 0;
+            draftLeader.current = undefined;
             drivingTelemetry.impactPulse = Math.max(drivingTelemetry.impactPulse, 0.45);
           }
 
@@ -581,6 +720,56 @@ export function useOwnCarController({
         }
       } else {
         nearMisses.current.clear();
+      }
+
+      // Slipstream: tuck in behind a traffic car or a rival to refill boost, then swerve out of
+      // the wake for a slingshot. Braking away or dropping back forfeits the draft.
+      const leader = airborne.current
+        ? undefined
+        : findDraftLeader(
+            { ...ownPose, speed: velocity.length() },
+            surface.current < 2,
+            useGameStore.getState().selfId,
+          );
+
+      if (leader) {
+        draftLeader.current = leader;
+        drivingTelemetry.draft = Math.min(MAX_DRAFT, drivingTelemetry.draft + d);
+        drivingTelemetry.boost = Math.min(100, drivingTelemetry.boost + SLIPSTREAM_RECHARGE * d);
+      } else if (draftLeader.current) {
+        const previousLeader = leaderPose(draftLeader.current);
+        const slingshot = slingshotFor(drivingTelemetry.draft);
+        draftLeader.current = undefined;
+
+        if (
+          slingshot &&
+          previousLeader &&
+          throttle > 0 &&
+          !airborne.current &&
+          pulledOutOfSlipstream(ownPose, previousLeader)
+        ) {
+          const heading = forward.set(Math.sin(ownPose.yaw), Math.cos(ownPose.yaw));
+          const along = velocity.dot(heading);
+          velocity.addScaledVector(
+            heading,
+            Math.max(0, Math.min(slingshot.impulse, slingshot.maxSpeed - along)),
+          );
+          rush.current = {
+            remaining: slingshot.duration,
+            maxSpeed: slingshot.maxSpeed,
+            tier: rush.current.tier || 1,
+          };
+          drivingTelemetry.driftScore += slingshot.score;
+          drivingTelemetry.callout = "SLINGSHOT!";
+          drivingTelemetry.calloutScore = slingshot.score;
+          drivingTelemetry.rewardTier = 2;
+          drivingTelemetry.rewardSequence++;
+          rewardCalloutHold.current = 0.75;
+          driftGrace.current = Math.max(driftGrace.current, 0.9);
+          driftHold.current = 1;
+        }
+
+        drivingTelemetry.draft = 0;
       }
 
       // Boost strips: full tank plus a shove, so a pad into a ramp is the big jump.
@@ -621,8 +810,8 @@ export function useOwnCarController({
 
           const along = velocity.x * sin + velocity.y * cos;
           const impulse = Math.max(0, Math.min(BOOST_PAD_IMPULSE, BOOST_PAD_MAX_SPEED - along));
-          velocity.x += sin * impulse;
-          velocity.y += cos * impulse;
+          velocity.setX(velocity.x + sin * impulse);
+          velocity.setY(velocity.y + cos * impulse);
 
           if (velocity.length() > BOOST_PAD_MAX_SPEED) {
             velocity.setLength(BOOST_PAD_MAX_SPEED);
@@ -641,6 +830,9 @@ export function useOwnCarController({
         airborne.current ? 0 : undefined,
       );
 
+      const wasAirborne = airborne.current;
+      let launchRamp: Ramp | undefined;
+
       if (airborne.current) {
         const previousHeight = surface.current;
         vertical.current -= GRAVITY * d;
@@ -657,7 +849,63 @@ export function useOwnCarController({
             THREE.MathUtils.clamp(drop / 30, 0.12, 1),
           );
 
-          if (drivingTelemetry.airTime > 0.4) {
+          const travelSpeed = velocity.length();
+
+          const landing = landAirTricks(
+            tricks.current,
+            ownPose.yaw,
+            travelSpeed > 6 ? Math.atan2(velocity.x, velocity.y) : undefined,
+          );
+
+          tricks.current = createAirTricks();
+
+          if (landing.kind === "wipeout") {
+            // Touching down mid-rotation scrubs the speed, the combo, and any burst in progress.
+            velocity.multiplyScalar(0.3);
+            rush.current.remaining = 0;
+            rush.current.tier = 0;
+            driftCharge.current = 0;
+            drivingTelemetry.impactPulse = 1;
+            drivingTelemetry.driftScore = 0;
+            drivingTelemetry.combo = 0;
+            drivingTelemetry.callout = "WIPEOUT!";
+            drivingTelemetry.calloutScore = 0;
+            rewardCalloutHold.current = 1.1;
+            driftGrace.current = 0;
+            driftHold.current = 0;
+          } else if (landing.kind === "clean") {
+            // Stick the landing: square the car to its momentum and pay a burst per trick.
+            ownPose.yaw += landing.spinCorrection;
+            velocity.set(Math.sin(ownPose.yaw), Math.cos(ownPose.yaw)).multiplyScalar(travelSpeed);
+            const count = landing.tricks.spin + landing.tricks.flip + landing.tricks.roll;
+            const reward = rushRewardForTier(count >= 3 ? 3 : count === 2 ? 2 : 1);
+            const score = landing.score + drivingTelemetry.airTime * 260;
+            rush.current = {
+              remaining: reward.duration,
+              maxSpeed: reward.maxSpeed,
+              tier: reward.tier,
+            };
+            velocity.multiplyScalar(
+              Math.max(travelSpeed, Math.min(travelSpeed + reward.impulse, reward.maxSpeed)) /
+                Math.max(travelSpeed, 1),
+            );
+            drivingTelemetry.boost = Math.min(100, drivingTelemetry.boost + count * 20);
+            drivingTelemetry.driftScore += score;
+            drivingTelemetry.combo = Math.min(
+              8,
+              Math.max(
+                drivingTelemetry.combo + count,
+                1 + Math.floor(drivingTelemetry.driftScore / 220),
+              ),
+            );
+            drivingTelemetry.callout = landing.label;
+            drivingTelemetry.calloutScore = score;
+            drivingTelemetry.rewardTier = reward.tier;
+            drivingTelemetry.rewardSequence++;
+            rewardCalloutHold.current = 1;
+            driftGrace.current = Math.max(driftGrace.current, reward.duration + 0.6);
+            driftHold.current = 1;
+          } else if (drivingTelemetry.airTime > 0.4) {
             const airScore = drivingTelemetry.airTime * 260;
             drivingTelemetry.driftScore += airScore;
             drivingTelemetry.callout = airCallout(drivingTelemetry.airTime);
@@ -674,17 +922,17 @@ export function useOwnCarController({
       } else {
         const rise = ground - surface.current;
 
-        const climbingRamp =
-          rise > LEDGE_SNAP && isClimbingRamp(city, ownPose.x, ownPose.z, ground);
+        const ramp = rise > 0 ? rampUnder(city, ownPose.x, ownPose.z, ground) : undefined;
+        launchRamp = ramp;
 
         // A long frame on a steep launch still stores its climb rate. Only an
         // actual ledge should discard it and snap the wheels up without a jump.
-        if (rise > LEDGE_SNAP && !climbingRamp) {
+        if (rise > LEDGE_SNAP && !ramp) {
           surface.current = ground;
           vertical.current = 0;
         } else if (rise > -0.02) {
           // Climbing a slope stores the climb rate; that is what throws the car at the lip.
-          vertical.current = Math.min(MAX_LAUNCH_SPEED, rise / d);
+          vertical.current = Math.min(ramp?.launch ?? MAX_LAUNCH_SPEED, rise / d);
           surface.current = ground;
         } else if (vertical.current > 1.2 || rise < -0.6) {
           airborne.current = true;
@@ -694,6 +942,49 @@ export function useOwnCarController({
           surface.current = ground;
           vertical.current = 0;
         }
+      }
+
+      // Hydraulic hop. Fired while a slope is already throwing the car upward, it stacks onto the
+      // launch as an ollie: the timing skill that turns a small kicker into room for a trick.
+      hopBuffer.current = Math.max(0, hopBuffer.current - d);
+      hopCooldown.current = Math.max(0, hopCooldown.current - d);
+
+      if (hopBuffer.current > 0 && !airborne.current && hopCooldown.current === 0) {
+        const ollie = vertical.current > 2;
+        vertical.current = Math.max(0, vertical.current) + (ollie ? OLLIE_BONUS : HOP_SPEED);
+        airborne.current = true;
+        drivingTelemetry.airTime = 0;
+        hopBuffer.current = 0;
+        hopCooldown.current = HOP_COOLDOWN;
+
+        if (ollie && launchRamp?.kind === "kicker") {
+          drivingTelemetry.callout = "LIP OLLIE!";
+          drivingTelemetry.calloutScore = 150;
+          drivingTelemetry.driftScore += 150;
+          drivingTelemetry.rewardTier = 1;
+          drivingTelemetry.rewardSequence++;
+          rewardCalloutHold.current = 0.5;
+        }
+      }
+
+      if (airborne.current && !wasAirborne) {
+        tricks.current = createAirTricks();
+        leapfrogged.current.clear();
+        airKeys.current.clear();
+      }
+
+      if (leapfrogs > 0) {
+        const score = 220 * leapfrogs;
+        drivingTelemetry.boost = Math.min(100, drivingTelemetry.boost + leapfrogs * 20);
+        drivingTelemetry.driftScore += score;
+        drivingTelemetry.combo = Math.min(8, drivingTelemetry.combo + leapfrogs);
+        drivingTelemetry.callout = "LEAPFROG!";
+        drivingTelemetry.calloutScore = score;
+        drivingTelemetry.rewardTier = 2;
+        drivingTelemetry.rewardSequence++;
+        rewardCalloutHold.current = 0.7;
+        driftGrace.current = Math.max(driftGrace.current, 0.9);
+        driftHold.current = 1;
       }
 
       ownPose.y = surface.current + RIDE_HEIGHT;
@@ -734,10 +1025,15 @@ export function useOwnCarController({
         drivingTelemetry.combo = Math.min(8, 1 + Math.floor(drivingTelemetry.driftScore / 220));
 
         if (rewardCalloutHold.current === 0) {
-          drivingTelemetry.callout = soaring
-            ? "AIRBORNE!"
-            : driftCallout(drivingTelemetry.driftScore);
-          drivingTelemetry.calloutScore = drivingTelemetry.driftScore;
+          const chain = soaring ? trickLabel(tricks.current) : "";
+          drivingTelemetry.callout = chain
+            ? `${chain}…`
+            : soaring
+              ? "AIRBORNE!"
+              : driftCallout(drivingTelemetry.driftScore);
+          drivingTelemetry.calloutScore = chain
+            ? trickScore(countTricks(tricks.current))
+            : drivingTelemetry.driftScore;
         }
       } else if (driftGrace.current > 0) {
         driftGrace.current = Math.max(0, driftGrace.current - d);
@@ -819,6 +1115,11 @@ export function useOwnCarController({
       drivingTelemetry.steer = steer;
       drivingTelemetry.throttle = throttle;
       drivingTelemetry.boosting = boosting;
+      drivingTelemetry.tricking =
+        airborne.current &&
+        (tricks.current.spin.direction !== 0 ||
+          tricks.current.flip.direction !== 0 ||
+          tricks.current.roll.direction !== 0);
       wheelDrive.speed = finalLongitudinal;
     } else {
       velocity.set(0, 0);
@@ -845,6 +1146,10 @@ export function useOwnCarController({
       drivingTelemetry.boosting = false;
       drivingTelemetry.airborne = false;
       drivingTelemetry.airTime = 0;
+      drivingTelemetry.draft = 0;
+      drivingTelemetry.tricking = false;
+      draftLeader.current = undefined;
+      tricks.current = createAirTricks();
       pitch.current = 0;
     }
 
@@ -861,16 +1166,30 @@ export function useOwnCarController({
       const impactWobble =
         Math.sin(state.clock.elapsedTime * 42) * drivingTelemetry.impactPulse * 0.065;
 
-      visual.current.rotation.z = THREE.MathUtils.lerp(
-        visual.current.rotation.z,
-        -drivingTelemetry.steer * speedRatio * 0.085 + impactWobble,
-        Math.min(1, d * 10),
-      );
-      visual.current.rotation.x = THREE.MathUtils.lerp(
-        visual.current.rotation.x,
-        pitch.current + drivingTelemetry.throttle * 0.035,
-        Math.min(1, d * 9),
-      );
+      const { flip, roll } = tricks.current;
+
+      // A trick drives the body directly. Afterwards the lean eases back from the nearest
+      // equivalent angle, so a finished flip never unwinds a whole turn on the way back.
+      if (roll.angle !== 0 || roll.direction !== 0) {
+        visual.current.rotation.z = -roll.angle;
+      } else {
+        visual.current.rotation.z = THREE.MathUtils.lerp(
+          wrapAngle(visual.current.rotation.z),
+          -drivingTelemetry.steer * speedRatio * 0.085 + impactWobble,
+          Math.min(1, d * 10),
+        );
+      }
+
+      if (flip.angle !== 0 || flip.direction !== 0) {
+        visual.current.rotation.x = pitch.current + flip.angle;
+      } else {
+        visual.current.rotation.x = THREE.MathUtils.lerp(
+          wrapAngle(visual.current.rotation.x),
+          pitch.current + drivingTelemetry.throttle * 0.035,
+          Math.min(1, d * 9),
+        );
+      }
+
       visual.current.position.y = Math.sin(state.clock.elapsedTime * 17) * speedRatio * 0.018;
     }
 

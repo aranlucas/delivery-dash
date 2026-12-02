@@ -5,9 +5,12 @@ import { CITY_ZONES, COAST_ROAD_ENDS, WORLD_HALF } from "../../shared/city";
 import { useStreetPropAssets } from "./model-assets";
 import { StaticInstances, type StaticInstance } from "./static-instances";
 
-const SEGMENTS = 256;
+const SEGMENTS = 384;
 
 const HARBOR = CITY_ZONES.find((zone) => zone.id === "harbor");
+
+/** Bearing of the moored boat, which sits offshore 99 m west of Lighthouse Point. */
+const HARBOR_ANGLE = HARBOR ? Math.atan2(HARBOR.z, HARBOR.x - 99) : Math.PI;
 
 /** Keep the street grid intact, then soften its silhouette with coves and rounded headlands. */
 function shorePoint(angle: number) {
@@ -15,9 +18,9 @@ function shorePoint(angle: number) {
   const z = Math.sin(angle);
 
   const inner = (WORLD_HALF - 0.25) / Math.max(Math.abs(x), Math.abs(z));
-  const rounded = 355 / Math.pow(Math.abs(x) ** 5 + Math.abs(z) ** 5, 1 / 5);
+  const rounded = (WORLD_HALF + 55) / Math.pow(Math.abs(x) ** 5 + Math.abs(z) ** 5, 1 / 5);
   // The existing dock and boat need open water at Lighthouse Point.
-  const harborCove = Math.exp(-Math.pow((angle - 2.71) / 0.17, 2)) * 38;
+  const harborCove = Math.exp(-Math.pow((angle - HARBOR_ANGLE) / 0.17, 2)) * 38;
 
   const outer = Math.max(
     inner + 22,
@@ -81,8 +84,11 @@ const PALM_TRUNKS: StaticInstance[] = [];
 
 const PALM_FRONDS: StaticInstance[] = [];
 
-for (let i = 0; i < 160; i++) {
-  const angle = (i / 160) * Math.PI * 2;
+/** Shore dressing keeps the same spacing however long the coastline grows. */
+const SHORE_PROPS = Math.round((160 * WORLD_HALF) / 300);
+
+for (let i = 0; i < SHORE_PROPS; i++) {
+  const angle = (i / SHORE_PROPS) * Math.PI * 2;
   const { x, z, inner, outer } = shorePoint(angle);
 
   // Clusters alternate with open beaches, rather than tracing another continuous border.
@@ -118,7 +124,7 @@ for (let i = 0; i < 160; i++) {
     });
   }
 
-  if (i % 8 === 2 && Math.abs(angle - 2.71) > 0.22) {
+  if (i % 8 === 2 && Math.abs(angle - HARBOR_ANGLE) > 0.22) {
     const radius = THREE.MathUtils.lerp(inner, outer, 0.28);
 
     const px = x * radius;
@@ -190,7 +196,11 @@ const ISLANDS: StaticInstance[] = Array.from({ length: 11 }, (_, i) => {
   const radius = 90 + (i % 3) * 25;
 
   return {
-    position: [Math.cos(angle) * (700 + i * 13), -18, Math.sin(angle) * (700 + i * 13)],
+    position: [
+      Math.cos(angle) * (WORLD_HALF * 2.3 + i * 13),
+      -18,
+      Math.sin(angle) * (WORLD_HALF * 2.3 + i * 13),
+    ],
     scale: [radius * 1.8, 65 + (i % 4) * 30, radius * 1.15],
     color: i % 2 ? "#547d83" : "#648d87",
   };

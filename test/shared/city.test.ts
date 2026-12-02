@@ -5,39 +5,15 @@ import {
   blocked,
   generateCity,
   groundHeightAt,
-  rampSurface,
   zoneAt,
   type Ramp,
 } from "@/shared/city.ts";
 import { TARGET_RADIUS } from "@/shared/protocol.ts";
 
-for (const seed of [1, 99, 777, 2026, 12345]) {
-  test(`seed ${seed} has reachable curbside delivery targets`, () => {
-    const city = generateCity(seed);
-
-    for (const place of [...city.restaurants, ...city.houses]) {
-      const [x, z] = place.stop;
-      const distance = Math.hypot(x - place.pos[0], z - place.pos[1]);
-      assert.ok(distance < TARGET_RADIUS, `${place.name} is ${distance.toFixed(1)}m from its stop`);
-      assert.ok(distance > 4.25, `${place.name} stop is inside its shell`);
-      assert.ok(
-        !city.buildingAABBs.some(
-          (box) => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ,
-        ),
-        `${place.name} stop overlaps a solid`,
-      );
-      assert.ok(
-        !city.ramps.some((ramp) => (rampSurface(ramp, x, z) ?? 0) > 0.4),
-        `${place.name} stop overlaps a ramp`,
-      );
-    }
-  });
-}
-
 // Authored map features must remain driveable for every procedural building/parking seed.
 
 for (const seed of [1, 99, 777, 2026, 12345]) {
-  test(`seed ${seed} preserves landmark plazas and clear stunt approaches`, () => {
+  test(`seed ${seed} has reachable delivery stops and clear landmark approaches`, () => {
     const city = generateCity(seed);
     assert.deepEqual(city, generateCity(seed), "client and worker generation must agree");
 
@@ -48,11 +24,16 @@ for (const seed of [1, 99, 777, 2026, 12345]) {
     for (const place of [...city.restaurants, ...city.houses]) {
       assert.equal(zoneAt(...place.pos), undefined, "delivery shell occupies a reserved plaza");
       assert.equal(blocked(city, ...place.stop, 0), false, `${place.name} has a blocked stop`);
+      assert.ok(
+        Math.hypot(place.stop[0] - place.pos[0], place.stop[1] - place.pos[1]) < TARGET_RADIUS,
+        `${place.name} stop is too far from its address`,
+      );
+      assert.ok(groundHeightAt(city, ...place.stop, 0) <= 0.4, `${place.name} stop is on a slope`);
     }
 
     for (const zone of CITY_ZONES) {
-      // Landmark drift circuits stay clear. Freight Yard has a separate straight launch lane.
-      for (let i = 0; zone.id !== "freight" && i < 64; i++) {
+      // Landmark drift circuits stay clear. Freight Yard and Sky Jump use straight launch lanes.
+      for (let i = 0; zone.ring && i < 64; i++) {
         const angle = (i * Math.PI) / 32;
         const x = zone.x + Math.cos(angle) * 29;
         const z = zone.z + Math.sin(angle) * 29;

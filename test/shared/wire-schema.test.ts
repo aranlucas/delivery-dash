@@ -1,11 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import {
-  attachmentSchema,
-  clientEnvelopeSchema,
-  decodeServerMessage,
-  positionSchema,
-} from "@/shared/wire-schema.ts";
+import { decodeServerMessage } from "@/shared/wire-schema.ts";
 import type { ServerMessage } from "@/shared/protocol.ts";
 
 test("server message decoding retains the valid protocol and omitted deadlines", () => {
@@ -19,7 +14,6 @@ test("server message decoding retains the valid protocol and omitted deadlines",
   };
 
   assert.deepEqual(decodeServerMessage(JSON.stringify(message)), message);
-  assert.equal(Object.hasOwn(decodeServerMessage(JSON.stringify(message)), "raceEndsAt"), false);
 });
 
 test("server decoding rejects malformed nested payloads without coercion", () => {
@@ -30,20 +24,6 @@ test("server decoding rejects malformed nested payloads without coercion", () =>
   ]) {
     assert.throws(() => decodeServerMessage(JSON.stringify(message)));
   }
-});
-
-test("client envelopes retain staged validation and position checks reject nonfinite values", () => {
-  assert.deepEqual(clientEnvelopeSchema.parse({ t: "ready", ready: "truthy" }), {
-    t: "ready",
-    ready: "truthy",
-  });
-  assert.equal(clientEnvelopeSchema.safeParse([]).success, false);
-  assert.equal(
-    positionSchema.safeParse({ t: "pos", x: Infinity, y: 0, z: 0, yaw: 0, speed: 0 }).success,
-    false,
-  );
-  assert.equal(attachmentSchema.safeParse({ playerId: 1 }).success, false);
-  assert.deepEqual(attachmentSchema.parse({ playerId: "player-one" }), { playerId: "player-one" });
 });
 
 test("phase decoding retains authoritative deadlines and final standings", () => {

@@ -436,7 +436,7 @@ async function testDeliveryRace(): Promise<void> {
   const creator = await Client.open(roomCode("DE"));
 
   try {
-    const welcome = await join(creator, "Delivery creator", "delivery");
+    const welcome = await join(creator, "Delivery creator");
     const { seed, id } = assertWelcome(welcome, "delivery");
     assert.ok(welcome.t === "welcome");
     await readyAndRace([creator]);

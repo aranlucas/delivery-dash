@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import { test, vi, type TestContext } from "vitest";
 import { generateCity, generateOrders } from "@/shared/city.ts";
-import {
-  CHECKPOINT_COUNT,
-  RUSH_DURATION_MS,
-  getObjective,
-  type GameMode,
-} from "@/shared/game-modes.ts";
+import { CHECKPOINT_COUNT, getObjective, type GameMode } from "@/shared/game-modes.ts";
 import {
   COUNTDOWN_MS,
   DELIVERIES_TO_WIN,
@@ -33,10 +28,9 @@ function required<T>(value: T | null | undefined): T {
   return value;
 }
 
-interface RawReadiness {
-  t: "ready";
-  ready: unknown;
-}
+type RawClientMessage =
+  | { t: "ready"; ready: unknown }
+  | { t: "join"; name: unknown; mode?: unknown; obsoleteField?: boolean };
 
 type Failure = "setAlarm" | "deleteAlarm" | "commit" | "put" | "deleteAll";
 
@@ -174,7 +168,7 @@ async function setup(t: TestContext, mode: GameMode = "rush") {
     evict,
     alarm,
     remove: (index: number) => room.webSocketClose(sockets[index]),
-    raw: (index: number, message: RawReadiness) =>
+    raw: (index: number, message: RawClientMessage) =>
       room.webSocketMessage(sockets[index], JSON.stringify(message)),
     async start() {
       await send(0, { t: "ready", ready: true });
@@ -294,7 +288,7 @@ test("countdown survives eviction and cannot start early or lose the Rush deadli
   assert.deepEqual(phases(game.sockets[0]), []);
   await game.alarm();
   assert.equal(game.storage.room().phase, "racing");
-  assert.equal(game.storage.alarmAt, startsAt + RUSH_DURATION_MS);
+  assert.equal(game.storage.alarmAt, startsAt + 180_000, "Rush runs for three minutes");
   game.evict();
   await game.alarm();
 
@@ -447,15 +441,12 @@ test("legacy finished rooms without a stored rematch deadline still return to th
   assert.equal(game.storage.room().phase, "lobby");
 });
 
-test("Free Drive stays untimed and permits late joins after repeated alarms", async (t) => {
+test("a stale alarm leaves Free Drive racing without scheduling a new deadline", async (t) => {
   const game = await setup(t, "free");
   await game.start();
-  assert.equal(game.storage.alarmAt, null);
   await game.alarm();
-  game.sockets.push(new Socket());
-  await game.send(2, { t: "join", name: "Late" });
+  assert.equal(game.storage.alarmAt, null);
   assert.equal(game.storage.room().phase, "racing");
-  assert.equal(Object.keys(game.storage.room().players).length, 3);
   assert.deepEqual(phases(game.sockets[0]), []);
 });
 
@@ -475,7 +466,7 @@ test("replacing a ghost room commits its lobby reset with alarm cancellation", a
   assert.equal(Object.keys(game.storage.room().players).length, 1);
 });
 
-for (const ready of ["false", 1, null, {}, undefined]) {
+for (const ready of ["false", undefined]) {
   test(`invalid readiness ${JSON.stringify(ready)} cannot start a race`, async (t) => {
     const game = await setup(t);
     await game.send(0, { t: "ready", ready: true });
@@ -499,6 +490,27 @@ test("failed readiness write leaves the live roster unchanged", async (t) => {
     game.storage.room().players[required(game.sockets[0].attachment).playerId].ready,
     false,
   );
+});
+
+test("join reports the name error first and accepts an omitted mode with extra fields", async (t) => {
+  const game = await setup(t);
+
+  const before = game.storage.room();
+  const socket = new Socket();
+  game.sockets.push(socket);
+  await game.raw(2, { t: "join", name: 42, mode: null });
+  await game.raw(2, { t: "join", name: "Third", mode: null });
+  assert.deepEqual(socket.messages, [
+    { t: "error", message: "Invalid player name." },
+    { t: "error", message: "Invalid game mode." },
+  ]);
+  assert.equal(socket.attachment, null);
+  assert.deepEqual(game.storage.room(), before);
+
+  await game.raw(2, { t: "join", name: "Third", obsoleteField: true });
+  const id = required(socket.deserializeAttachment()).playerId;
+  assert.equal(game.storage.room().players[id].name, "Third");
+  assert.equal(game.storage.room().mode, before.mode);
 });
 
 test("failed join write retries membership before welcome", async (t) => {

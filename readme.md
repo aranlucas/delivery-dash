@@ -11,8 +11,6 @@ Delivery Dash is a browser-based multiplayer 3D racing game for up to eight frie
 
 ![Illustrated cover art showing a coastal delivery race](docs/images/delivery-dash-cover.png)
 
-_Illustrated cover art; see the game modes below for implemented gameplay._
-
 ## Game modes
 
 | Mode              | Objective                                                                                                       |
@@ -24,14 +22,29 @@ _Illustrated cover art; see the game modes below for implemented gameplay._
 
 The first driver sets the room's mode. Joining drivers use that same mode. Ready up in the lobby to start; completed races return to the lobby for a rematch after ten seconds. Use **Change mode / Leave** to return to the menu.
 
-Drive with **WASD** or the **arrow keys**, hold **Space** to drift and release it for a charged rush, and hold **Shift** to boost. The cyan checkpoint gates are passable markers; delivery modes use orange pickup and green drop-off markers.
+Drive with **WASD** or the **arrow keys**, hold **Space** to drift and release it for a charged rush, hold **Shift** to boost, and press **R** to put a stuck car back on a clear street. Checkpoint gates are cyan (the final one is yellow) and you drive through them; delivery modes use orange pickup and green drop-off markers.
+
+The taxi has a few moves of its own:
+
+| Move       | How                                                                                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hop        | Tap **E** to pop about 1.5 m up: clear parked cars, or leapfrog a moving one for a bonus.                                                                           |
+| Lip ollie  | Hop at the top of a kicker to add your hop to the launch.                                                                                                           |
+| Air tricks | In the air, tap **Space** + steer to spin, **Space** + up/down to front/backflip, or **Shift** + steer to barrel roll. A started trick always finishes a full turn. |
+| Landing    | Land upright and facing your momentum for boost and a delivery rush. Touch down mid-rotation and you wipe out.                                                      |
+| Slipstream | Tuck in behind traffic or a rival to refill boost, then swerve out of the wake for a slingshot.                                                                     |
+
+The island is a 20 × 20 grid of blocks with seven landmark plazas, four stacked expressways at
+11, 15, 19 and 24 m, and **Sky Jump**: two mega kickers with a raised launch allowance. **Drift
+Bowl** rings its drift circuit with tangential boost strips. The minimap follows your car and pins
+an off-map destination to its rim.
 
 Press **V** or choose **City View** above the minimap to inspect the whole island. Drag to orbit,
 right-drag to pan, and scroll to zoom. The camera panel includes an overhead view, your car, and
-all five landmarks; **Home** fits the island again. **Esc** or **V** returns to driving immediately.
+all seven landmarks; **Home** fits the island again. **Esc** or **V** returns to driving immediately.
 Your car stays in place during inspection while the room's session continues.
 
-For planned work, see the [feature roadmap](ROADMAP.md) and [arcade art direction](design/arcade-direction.md).
+Planned features are in the [roadmap](ROADMAP.md); the look and feel the code follows is in the [arcade direction](design/arcade-direction.md).
 Asset sources, rebuild steps, and authoring contracts are in the [asset guide](assets/blender/readme.md).
 
 ## Run locally
@@ -67,9 +80,23 @@ TEST_GAME_URL=https://delivery-dash.localhost pnpm test:integration
 TEST_GAME_URL=https://delivery-dash.localhost TEST_GAME_RUSH_TIMER=1 TEST_GAME_RECONNECT=1 pnpm test:integration
 ```
 
-The second command also waits for Rush Hour's actual three-minute server deadline and checks
+The second command also waits for Rush Hour's real three-minute deadline and checks
 reconnection and the next round. Without `TEST_GAME_URL`, the runner defaults to
-`http://localhost:5173`; use the origin of your local server.
+`http://localhost:5173`.
+
+Browser journeys (start a Free Drive room and open City View, join an existing room, rejoin after
+a dropped connection) run with the
+[e2e](https://www.npmjs.com/package/e2e) runner against a server on `http://127.0.0.1:5173`:
+
+```bash
+pnpm exec vite --host 127.0.0.1 --port 5173 --strictPort
+pnpm exec e2e-web install chromium   # once
+pnpm exec e2e run
+```
+
+CI runs on every push to `main` and every non-draft pull request: build, lint, format check,
+typecheck, unit tests, the integration suite with the Rush timer and reconnect checks, and the
+browser journeys.
 
 ## Room authority
 
@@ -77,11 +104,11 @@ The server owns room membership, mode, objective progress, and race deadlines. M
 client-authoritative: server proximity checks do not validate driving physics. The client and
 server generate the same city and orders from a shared seed.
 
-Room state and phase alarms commit together before clients receive a transition. Durable Object
-alarms and WebSocket attachments let rooms recover across hibernation; an in-memory timer or
-player map alone cannot preserve that behavior. Wire types and validation live in
-[`protocol.ts`](src/shared/protocol.ts) and [`wire-schema.ts`](src/shared/wire-schema.ts);
-room behavior lives in [`room-core.ts`](src/worker/room-core.ts).
+Room state and phase alarms commit together before clients receive a transition, and Durable
+Object alarms and WebSocket attachments let rooms survive hibernation. [`wire-schema.ts`](src/shared/wire-schema.ts)
+defines the validators and infers the message and attachment types. [`protocol.ts`](src/shared/protocol.ts)
+re-exports the message types alongside shared game constants. Room behavior lives in
+[`room-core.ts`](src/worker/room-core.ts).
 
 ## Deploy
 
@@ -90,8 +117,6 @@ pnpm deploy:dry-run
 pnpm exec cf auth login
 pnpm deploy
 ```
-
-Keep local secrets in ignored `.dev.vars` files.
 
 Both deployment commands build and typecheck before using the production Build Output.
 `deploy:dry-run` adds `--dry-run` to validate packaging without uploading. `RaceRoom`'s SQLite

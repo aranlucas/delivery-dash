@@ -1,4 +1,4 @@
-import type { Attachment } from "@/worker/room-core.ts";
+import type { Attachment } from "@/shared/wire-schema.ts";
 import type { ServerMessage } from "@/shared/protocol.ts";
 import { decodeServerMessage } from "@/shared/wire-schema.ts";
 

@@ -18,7 +18,7 @@ export { rampSurface } from "./ramps.ts";
 import { mulberry32, randomInt } from "./rng.ts";
 import { buildGrid, queryRange, type SpatialGrid } from "./collision.ts";
 
-export const GRID_SIZE = 12;
+export const GRID_SIZE = 20;
 
 export const BLOCK_SIZE = 36;
 
@@ -67,6 +67,8 @@ export type Ramp = {
   width: number;
   height: number;
   kind: "kicker" | "grade";
+  /** Ceiling on the climb rate this lip may convert into a launch; defaults to the car's own cap. */
+  launch?: number;
 };
 
 /** Flat elevated slab. Never solid — cars drive underneath and land on top. */
@@ -132,6 +134,14 @@ const restaurantNames = [
   "Ramen Rocket",
   "Chili Circuit",
   "Falafel Freeway",
+  "Bao Boulevard",
+  "Paella Pitstop",
+  "Churro Chicane",
+  "Poke Pitlane",
+  "Satay Speedway",
+  "Crepe Crossing",
+  "Biryani Boost",
+  "Arepa Autobahn",
 ];
 
 const houseNames = [
@@ -155,6 +165,16 @@ const houseNames = [
   "Rowan G.",
   "Sasha P.",
   "Noel R.",
+  "Harper L.",
+  "Kai O.",
+  "Logan F.",
+  "Mila Z.",
+  "Nico E.",
+  "Oakley I.",
+  "Peyton U.",
+  "River Y.",
+  "Sage X.",
+  "Tatum Q.",
 ];
 
 /** Downtown glass, midtown warm brick, outskirts pastel. */
@@ -198,14 +218,19 @@ export const COAST_ROAD_ENDS: AABB[] = Array.from({ length: GRID_SIZE }, (_, ind
   }),
 ).flat();
 
-/** Authored superblocks break up the grid; their interiors are reserved before any scattering. */
+/**
+ * Authored superblocks break up the grid; their interiors are reserved before any scattering.
+ * Each one is centred on a crossroads, so its two centre streets must stay free of expressways.
+ */
 export const CITY_ZONES = [
   {
     id: "festival",
     name: "SUNSET FAIR",
-    x: blockCenter(0) + 25,
-    z: blockCenter(1) + 25,
+    x: blockCenter(1) + 25,
+    z: blockCenter(7) + 25,
     half: 43,
+    /** Whether the plaza keeps an open drift circuit; launch lanes replace it otherwise. */
+    ring: true,
     color: "#ff668c",
     model: "ferris",
     radius: 13,
@@ -215,8 +240,9 @@ export const CITY_ZONES = [
     id: "harbor",
     name: "LIGHTHOUSE POINT",
     x: blockCenter(0) + 25,
-    z: blockCenter(8) + 25,
+    z: blockCenter(14) + 25,
     half: 43,
+    ring: true,
     color: "#51dfdb",
     model: "lighthouse",
     radius: 5,
@@ -225,9 +251,10 @@ export const CITY_ZONES = [
   {
     id: "skyline",
     name: "ROCKET PLAZA",
-    x: blockCenter(5) + 25,
-    z: blockCenter(4) + 25,
+    x: blockCenter(10) + 25,
+    z: blockCenter(9) + 25,
     half: 43,
+    ring: true,
     color: "#b79cff",
     model: "rocket",
     radius: 7,
@@ -236,9 +263,10 @@ export const CITY_ZONES = [
   {
     id: "freight",
     name: "FREIGHT YARD",
-    x: blockCenter(9) + 25,
-    z: blockCenter(1) + 25,
+    x: blockCenter(16) + 25,
+    z: blockCenter(2) + 25,
     half: 43,
+    ring: false,
     color: "#ffab54",
     model: "crane",
     radius: 7,
@@ -247,15 +275,46 @@ export const CITY_ZONES = [
   {
     id: "stunt",
     name: "TURBO PARK",
-    x: blockCenter(8) + 25,
-    z: blockCenter(9) + 25,
+    x: blockCenter(13) + 25,
+    z: blockCenter(16) + 25,
     half: 43,
+    ring: true,
     color: "#cafa54",
     model: null,
     radius: 0,
     height: 0,
   },
+  {
+    id: "megaramp",
+    name: "SKY JUMP",
+    x: blockCenter(6) + 25,
+    z: blockCenter(16) + 25,
+    half: 43,
+    ring: false,
+    color: "#ff5fd2",
+    model: null,
+    radius: 0,
+    height: 0,
+  },
+  {
+    id: "bowl",
+    name: "DRIFT BOWL",
+    x: blockCenter(5) + 25,
+    z: blockCenter(11) + 25,
+    half: 43,
+    ring: true,
+    color: "#ffd400",
+    model: null,
+    radius: 0,
+    height: 0,
+  },
 ] as const;
+
+/** Sky Jump's paired mega kickers: each launches across the plaza onto the other's slope. */
+export const MEGA_RAMP = { offset: 27, length: 24, width: 13, height: 6, launch: 29, pad: 48 };
+
+/** Tangential boost strips around Drift Bowl's ring sling a held drift round the circuit. */
+export const BOWL_PADS = { count: 6, radius: 28 };
 
 export const JUMP_GATES = ["stunt", "freight"].flatMap((id) =>
   CITY_ZONES.flatMap((zone) => (zone.id === id ? [jumpGatePosition(zone)] : [])),
@@ -269,13 +328,13 @@ export const zoneAt = (x: number, z: number, margin = 0) =>
       Math.abs(x - zone.x) < zone.half + margin && Math.abs(z - zone.z) < zone.half + margin,
   );
 
-/** A coastal low-rise strip, a compact glass skyline, and a warm warehouse quarter. */
+/** A coastal low-rise ring, a glass skyline in the middle, and a warm warehouse quarter between. */
 export function districtAt(gx: number, gz: number) {
-  if (gx < 3 || gz > 8) {
+  if (gx < 4 || gz > 15 || gx > GRID_SIZE - 3 || gz < 2) {
     return 2;
   }
 
-  return gx >= 4 && gx <= 7 && gz >= 3 && gz <= 7 ? 0 : 1;
+  return gx >= 7 && gx <= 13 && gz >= 5 && gz <= 12 ? 0 : 1;
 }
 
 const districtBuilding = [
@@ -438,7 +497,7 @@ export function nearExpressway(city: City, x: number, z: number, margin: number)
   return false;
 }
 
-type ExpresswaySpec = {
+export type ExpresswaySpec = {
   axis: "x" | "z";
   road: number;
   height: number;
@@ -449,26 +508,16 @@ type ExpresswaySpec = {
   sideFrom: -1 | 1;
 };
 
-/** Two stacked expressways that cross mid-city: the low one runs under the high one. */
-const EXPRESSWAYS: ExpresswaySpec[] = [
-  {
-    axis: "z",
-    road: Math.floor(GRID_SIZE / 4),
-    height: 11,
-    from: 0,
-    to: GRID_SIZE - 1,
-    sideRoad: Math.floor(GRID_SIZE / 2),
-    sideFrom: -1,
-  },
-  {
-    axis: "x",
-    road: Math.floor((GRID_SIZE * 2) / 3),
-    height: 19,
-    from: 0,
-    to: GRID_SIZE - 1,
-    sideRoad: Math.floor(GRID_SIZE / 2) - 1,
-    sideFrom: -1,
-  },
+/**
+ * Four stacked expressways at distinct heights, so every crossing is an overpass: the west and east
+ * runs (11, 15) pass under the harbor line (19), and the skyway (24) clears the east run.
+ * Approach ramps never cross another deck; `test/shared/expressways.test.ts` drives every one.
+ */
+export const EXPRESSWAYS: readonly ExpresswaySpec[] = [
+  { axis: "z", road: 5, height: 11, from: 0, to: GRID_SIZE - 1, sideRoad: 10, sideFrom: -1 },
+  { axis: "x", road: 13, height: 19, from: 0, to: GRID_SIZE - 1, sideRoad: 9, sideFrom: -1 },
+  { axis: "z", road: 15, height: 15, from: 2, to: GRID_SIZE - 3, sideRoad: 9, sideFrom: 1 },
+  { axis: "x", road: 6, height: 24, from: 6, to: GRID_SIZE - 2, sideRoad: 12, sideFrom: 1 },
 ];
 
 function buildExpressways() {
@@ -725,7 +774,7 @@ function scatterStunts(seed: number, structures: RoadStructures) {
     return { x: alongZ ? cross : u, z: alongZ ? u : cross, yaw };
   };
 
-  for (let attempt = 0; attempt < 260 && kickers.length < 22; attempt++) {
+  for (let attempt = 0; attempt < 900 && kickers.length < 52; attempt++) {
     const { x, z, yaw } = onRoad();
 
     if (zoneAt(x, z, 20)) {
@@ -757,7 +806,7 @@ function scatterStunts(seed: number, structures: RoadStructures) {
     });
   }
 
-  for (let attempt = 0; attempt < 200 && boostPads.length < 42; attempt++) {
+  for (let attempt = 0; attempt < 900 && boostPads.length < 110; attempt++) {
     const { x, z, yaw } = onRoad();
 
     if (zoneAt(x, z, 20)) {
@@ -885,6 +934,19 @@ function buildTraffic(seed: number, structures: RoadStructures): TrafficRoute[] 
   return routes;
 }
 
+/** The stretch of street a kicker throws cars onto: parked cars there would turn every jump into a crash. */
+export function inLandingStrip(ramp: Ramp, x: number, z: number) {
+  if (ramp.kind !== "kicker") {
+    return false;
+  }
+
+  const along = (x - ramp.x) * Math.sin(ramp.yaw) + (z - ramp.z) * Math.cos(ramp.yaw);
+  const across = (x - ramp.x) * Math.cos(ramp.yaw) - (z - ramp.z) * Math.sin(ramp.yaw);
+  const reach = ramp.length / 2 + (ramp.launch ?? 20) * ramp.height * 0.7 + 18;
+
+  return along > 0 && along < reach && Math.abs(across) < ramp.width / 2 + 3;
+}
+
 /** Kerb parking down one side of each road line, skipping anything a driver has to reach. */
 function buildParking(
   seed: number,
@@ -923,6 +985,10 @@ function buildParking(
         }
 
         if (boostPads.some((p) => Math.hypot(p.x - x, p.z - z) < 8)) {
+          continue;
+        }
+
+        if (ramps.some((ramp) => inLandingStrip(ramp, x, z))) {
           continue;
         }
 
@@ -977,6 +1043,40 @@ export function generateCity(seed: number): City {
         y: 0,
         yaw: direction === 1 ? 0 : Math.PI,
       });
+    }
+  }
+
+  // Sky Jump: two mega kickers whose lips face each other across the plaza. Each slope is the
+  // other's landing, and a launch allowance above the car's normal cap is what makes the flight huge.
+  for (const zone of CITY_ZONES) {
+    if (zone.id === "megaramp") {
+      for (const direction of [-1, 1]) {
+        const yaw = direction === 1 ? 0 : Math.PI;
+        stunts.kickers.push({
+          x: zone.x,
+          z: zone.z - direction * MEGA_RAMP.offset,
+          yaw,
+          length: MEGA_RAMP.length,
+          width: MEGA_RAMP.width,
+          height: MEGA_RAMP.height,
+          kind: "kicker",
+          launch: MEGA_RAMP.launch,
+        });
+        stunts.boostPads.push({ x: zone.x, z: zone.z - direction * MEGA_RAMP.pad, y: 0, yaw });
+      }
+    }
+
+    if (zone.id === "bowl") {
+      for (let index = 0; index < BOWL_PADS.count; index++) {
+        const angle = (index / BOWL_PADS.count) * Math.PI * 2;
+        stunts.boostPads.push({
+          x: zone.x + Math.cos(angle) * BOWL_PADS.radius,
+          z: zone.z + Math.sin(angle) * BOWL_PADS.radius,
+          y: 0,
+          // Counter-clockwise tangent: (sin yaw, cos yaw) = (-sin angle, cos angle).
+          yaw: -angle,
+        });
+      }
     }
   }
 
