@@ -1,6 +1,6 @@
 import { WORLD_HALF, type City } from "../../shared/city";
 
-export type TrafficCar = { x: number; z: number; yaw: number };
+type TrafficCar = { x: number; z: number; yaw: number };
 
 /**
  * City traffic is decoration, not simulation: each car is a pure function of the clock, so it costs

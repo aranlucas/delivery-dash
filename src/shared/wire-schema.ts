@@ -35,7 +35,7 @@ export const attachmentSchema = z.object({ playerId: z.string() });
 
 export const clientEnvelopeSchema = z.looseObject({ t: z.string() });
 
-export const playerNameSchema = z.string();
+const playerNameSchema = z.string();
 
 export const joinSchema = z.object({
   t: z.literal("join"),
@@ -92,8 +92,6 @@ export function decodeServerMessage(raw: string): ServerMessage {
 export type GameMode = z.infer<typeof modeSchema>;
 
 export type Phase = z.infer<typeof phaseSchema>;
-
-export type Leg = z.infer<typeof legSchema>;
 
 export type PlayerPub = z.infer<typeof playerSchema>;
 

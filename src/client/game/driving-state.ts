@@ -23,7 +23,7 @@ export const requestCarRecovery = () => {
   drivingRequests.recovery++;
 };
 
-export type DrivingTelemetry = {
+type DrivingTelemetry = {
   boost: number;
   drifting: boolean;
   driftScore: number;

@@ -3,7 +3,7 @@ import { CAR_ORIGIN_HEIGHT } from "../../shared/vehicle";
 /** Wheel layout shared by gameplay placement. Body loft lives in the Blender asset script. */
 type ProfilePoint = [number, number];
 
-export type CarSpec = {
+type CarSpec = {
   length: number;
   width: number;
   /** Stations: [position along body, width scale]. */
@@ -24,7 +24,7 @@ const SEDAN_PROFILE: ProfilePoint[] = [
   [1, 0.8],
 ];
 
-export const TAXI_SPEC: CarSpec = {
+const TAXI_SPEC: CarSpec = {
   length: 5.2,
   width: 2.5,
   profile: SEDAN_PROFILE,
@@ -34,9 +34,9 @@ export const TAXI_SPEC: CarSpec = {
   arch: 0.1,
 };
 
-export const SEDAN_SPEC: CarSpec = TAXI_SPEC;
+const SEDAN_SPEC: CarSpec = TAXI_SPEC;
 
-export const VAN_SPEC: CarSpec = {
+const VAN_SPEC: CarSpec = {
   ...TAXI_SPEC,
   length: 5.6,
   width: 2.6,
@@ -52,7 +52,7 @@ export const VAN_SPEC: CarSpec = {
   ],
 };
 
-export const HATCH_SPEC: CarSpec = {
+const HATCH_SPEC: CarSpec = {
   ...TAXI_SPEC,
   length: 4.2,
   width: 2.35,
@@ -66,7 +66,7 @@ export const HATCH_SPEC: CarSpec = {
   ],
 };
 
-export const SPORTS_SPEC: CarSpec = {
+const SPORTS_SPEC: CarSpec = {
   ...TAXI_SPEC,
   length: 5,
   width: 2.62,
@@ -94,7 +94,7 @@ export const CAR_SPECS: Record<CarKind, CarSpec> = {
 const bump = (position: number, center: number, spread: number) =>
   Math.max(0, 1 - ((position - center) / spread) ** 2);
 
-export function bodyHalfWidth(spec: CarSpec, position: number) {
+function bodyHalfWidth(spec: CarSpec, position: number) {
   let widthScale = spec.profile.at(-1)?.[1] ?? 1;
 
   for (let index = 0; index < spec.profile.length - 1; index++) {

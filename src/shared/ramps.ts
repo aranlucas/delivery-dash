@@ -1,6 +1,6 @@
 import type { Ramp } from "./city.ts";
 
-export const RAMP_SLAB_DEPTH = 0.9;
+const RAMP_SLAB_DEPTH = 0.9;
 
 export const RAMP_BARRIER_WIDTH = 0.42;
 

@@ -13,8 +13,6 @@ import {
   rampUnderside,
 } from "./ramps.ts";
 
-export { rampSurface } from "./ramps.ts";
-
 import { mulberry32, randomInt } from "./rng.ts";
 import { buildGrid, queryRange, type SpatialGrid } from "./collision.ts";
 
@@ -314,7 +312,7 @@ export const CITY_ZONES = [
 export const MEGA_RAMP = { offset: 27, length: 24, width: 13, height: 6, launch: 29, pad: 48 };
 
 /** Tangential boost strips around Drift Bowl's ring sling a held drift round the circuit. */
-export const BOWL_PADS = { count: 6, radius: 28 };
+const BOWL_PADS = { count: 6, radius: 28 };
 
 export const JUMP_GATES = ["stunt", "freight"].flatMap((id) =>
   CITY_ZONES.flatMap((zone) => (zone.id === id ? [jumpGatePosition(zone)] : [])),
@@ -329,7 +327,7 @@ export const zoneAt = (x: number, z: number, margin = 0) =>
   );
 
 /** A coastal low-rise ring, a glass skyline in the middle, and a warm warehouse quarter between. */
-export function districtAt(gx: number, gz: number) {
+function districtAt(gx: number, gz: number) {
   if (gx < 4 || gz > 15 || gx > GRID_SIZE - 3 || gz < 2) {
     return 2;
   }
@@ -497,7 +495,7 @@ export function nearExpressway(city: City, x: number, z: number, margin: number)
   return false;
 }
 
-export type ExpresswaySpec = {
+type ExpresswaySpec = {
   axis: "x" | "z";
   road: number;
   height: number;
@@ -892,9 +890,9 @@ const parkingSide = (roadIndex: number) => (roadIndex % 2 ? 1 : -1);
 const isSpawnRoad = (axis: "x" | "z", roadIndex: number) =>
   axis === "x" && roadIndex === SPAWN_ROAD;
 
-export const PARKED_CAR_HALF_LENGTH = 2.3;
+const PARKED_CAR_HALF_LENGTH = 2.3;
 
-export const PARKED_CAR_HALF_WIDTH = 1.25;
+const PARKED_CAR_HALF_WIDTH = 1.25;
 
 /** A lane of moving traffic on every ordinary road line — the streets should look inhabited. */
 function buildTraffic(seed: number, structures: RoadStructures): TrafficRoute[] {
@@ -935,7 +933,7 @@ function buildTraffic(seed: number, structures: RoadStructures): TrafficRoute[] 
 }
 
 /** The stretch of street a kicker throws cars onto: parked cars there would turn every jump into a crash. */
-export function inLandingStrip(ramp: Ramp, x: number, z: number) {
+function inLandingStrip(ramp: Ramp, x: number, z: number) {
   if (ramp.kind !== "kicker") {
     return false;
   }

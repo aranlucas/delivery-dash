@@ -3,7 +3,7 @@ type Heading = { x: number; z: number; yaw: number };
 type MovingCar = Heading & { speed: number };
 
 /** The pocket of still air behind a car, measured in its own frame. */
-export const SLIPSTREAM = {
+const SLIPSTREAM = {
   minSpeed: 16,
   nearest: 3,
   farthest: 22,
@@ -54,7 +54,7 @@ export function pulledOutOfSlipstream(own: Heading, leader: Heading) {
   return behind <= SLIPSTREAM.farthest && behind >= -6 && Math.abs(beside) > SLIPSTREAM.halfWidth;
 }
 
-export type Slingshot = { impulse: number; score: number; duration: number; maxSpeed: number };
+type Slingshot = { impulse: number; score: number; duration: number; maxSpeed: number };
 
 /** Pulling out of a held draft converts it into a burst that grows with the time spent tucked in. */
 export function slingshotFor(draftSeconds: number): Slingshot | undefined {
