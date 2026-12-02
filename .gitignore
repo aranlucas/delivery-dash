@@ -8,10 +8,6 @@ dist
 .DS_Store
 *.blend1
 
-# Local browser verification artifacts
-.playwright-cli/
-output/playwright/
-
 # Cloudflare CLI build output and generated types
 .cloudflare/
 
