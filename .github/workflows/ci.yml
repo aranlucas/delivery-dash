@@ -39,7 +39,7 @@ jobs:
             run: pnpm lint && pnpm format:check
 
           - name: Test
-            run: pnpm test
+            run: pnpm test && pnpm test:alarm
 
           - name: Typecheck
             run: pnpm typecheck
@@ -50,7 +50,6 @@ jobs:
       - name: Real-worker protocol and browser journeys
         env:
           TEST_GAME_URL: http://127.0.0.1:5173
-          TEST_GAME_RUSH_TIMER: "1"
           TEST_GAME_RECONNECT: "1"
           E2E_TELEMETRY_DISABLED: "1"
         run: |

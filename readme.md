@@ -94,9 +94,10 @@ pnpm exec e2e-web install chromium   # once
 pnpm exec e2e run
 ```
 
-CI runs on every push to `main` and every non-draft pull request: build, lint, format check,
-typecheck, unit tests, the integration suite with the Rush timer and reconnect checks, and the
-browser journeys.
+CI runs on every push to `main` and every non-draft pull request. It builds, lints, checks
+formatting and types, runs unit tests and live room and reconnect checks, then runs the browser
+journeys against the production preview. `pnpm test:alarm` verifies the three-minute Rush
+deadline and standings in workerd with a controlled clock.
 
 ## Room authority
 
