@@ -65,7 +65,7 @@ function geometry(
   return result;
 }
 
-export type VehicleAsset = {
+type VehicleAsset = {
   body: THREE.BufferGeometry;
   glass: THREE.BufferGeometry;
   trim: THREE.BufferGeometry;

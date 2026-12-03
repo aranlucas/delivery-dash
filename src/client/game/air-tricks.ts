@@ -4,10 +4,10 @@ const TAU = Math.PI * 2;
 export const TRICK_RATES = { spin: 7, flip: 7.5, roll: 8.5 } as const;
 
 /** How far short of (or past) a full turn the wheels may meet the road and still count as upright. */
-export const LANDING_TOLERANCE = 0.55;
+const LANDING_TOLERANCE = 0.55;
 
 /** A spun car must also point within this of where it is travelling, or it lands sideways. */
-export const HEADING_TOLERANCE = 0.8;
+const HEADING_TOLERANCE = 0.8;
 
 export type TrickAxis = keyof typeof TRICK_RATES;
 
@@ -85,9 +85,9 @@ export function stepAirTricks(tricks: AirTricks, input: AirTrickInput, seconds: 
   return yaw;
 }
 
-export type TrickCount = Record<TrickAxis, number>;
+type TrickCount = Record<TrickAxis, number>;
 
-export type TrickLanding =
+type TrickLanding =
   | { kind: "none" }
   | { kind: "wipeout" }
   | {

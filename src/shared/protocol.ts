@@ -10,11 +10,4 @@ export const COUNTDOWN_MS = 3_000;
 
 export const FINISH_LINGER_MS = 10_000;
 
-export type {
-  ClientMessage,
-  Phase,
-  Leg,
-  PlayerPub,
-  Standing,
-  ServerMessage,
-} from "./wire-schema.ts";
+export type { ClientMessage, Phase, PlayerPub, Standing, ServerMessage } from "./wire-schema.ts";

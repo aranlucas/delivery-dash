@@ -3,7 +3,7 @@ import { create } from "zustand";
 import type { Phase, PlayerPub, Standing } from "../shared/protocol";
 import { DEFAULT_MODE, type GameMode } from "../shared/game-modes";
 
-export type RemotePosition = {
+type RemotePosition = {
   x: number;
   y: number;
   z: number;
@@ -16,7 +16,7 @@ export const remotePositions = new Map<string, RemotePosition>();
 
 type Screen = "menu" | "game";
 
-export type CityViewFocus = "overview" | "overhead" | "car" | CityZone["id"];
+type CityViewFocus = "overview" | "overhead" | "car" | CityZone["id"];
 
 type GameState = {
   screen: Screen;

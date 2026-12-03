@@ -62,7 +62,7 @@ const PALETTE = [
   "#eab308",
 ];
 
-export interface RoomSocket {
+interface RoomSocket {
   serializeAttachment(value: Attachment): void;
   deserializeAttachment: WebSocket["deserializeAttachment"];
   send(value: string): void;
@@ -75,13 +75,13 @@ export interface RoomTransaction {
   deleteAlarm(): Promise<void>;
 }
 
-export interface RoomStorage extends RoomTransaction {
+interface RoomStorage extends RoomTransaction {
   get(key: "state"): Promise<RoomState | undefined>;
   deleteAll(): Promise<void>;
   transaction<T>(callback: (transaction: RoomTransaction) => Promise<T>): Promise<T>;
 }
 
-export interface RaceRoomContext {
+interface RaceRoomContext {
   storage: RoomStorage;
   getWebSockets(): RoomSocket[];
   acceptWebSocket(socket: WebSocket): void;

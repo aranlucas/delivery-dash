@@ -2,7 +2,7 @@ export const MAX_DRIFT_CHARGE = 210;
 
 export type RushTier = 0 | 1 | 2 | 3;
 
-export type RushReward = {
+type RushReward = {
   tier: Exclude<RushTier, 0>;
   threshold: number;
   duration: number;
@@ -80,11 +80,11 @@ export function rushTierForCharge(charge: number): RushTier {
 
 export const TRAFFIC_CONTACT_RADIUS = 2.9;
 
-export const NEAR_MISS_ENTRY_RADIUS = 5.6;
+const NEAR_MISS_ENTRY_RADIUS = 5.6;
 
 export const NEAR_MISS_EXIT_RADIUS = 7.4;
 
-export const NEAR_MISS_MIN_SPEED = 20;
+const NEAR_MISS_MIN_SPEED = 20;
 
 /** Ignore route wrapping or background-tab jumps instead of sweeping across the whole city. */
 export const MAX_TRAFFIC_SWEEP = 12;
@@ -102,7 +102,7 @@ export type NearMissTracker = {
   pass?: NearMissPass;
 };
 
-export type NearMissUpdate = {
+type NearMissUpdate = {
   tracker: NearMissTracker;
   awarded: boolean;
   contacted: boolean;
