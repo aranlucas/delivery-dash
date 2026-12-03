@@ -17,12 +17,14 @@
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
     "check": "pnpm build",
+    "ci": "pnpm exec cf build && pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm test:alarm && pnpm test:live",
     "test": "vitest run",
     "prepare": "husky",
     "typecheck": "tsc -b",
     "test:alarm": "vitest run --config vitest.alarm.config.ts",
     "test:watch": "vitest",
-    "test:integration": "vitest run --config vitest.integration.config.ts"
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:live": "node scripts/ci-live.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
