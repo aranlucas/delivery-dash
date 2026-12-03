@@ -45,7 +45,10 @@ jobs:
             run: pnpm typecheck
 
       - name: Install Chromium for deterministic e2e
-        run: pnpm exec e2e-web install chromium --with-deps
+        run: |
+          # Use e2e-web's locked Playwright CLI to install just the browser it launches in CI.
+          playwright_package=$(node -p 'require.resolve("playwright-core/package.json", { paths: [require.resolve("@e2e-dev/web")] })')
+          node "$(dirname "$playwright_package")/cli.js" install chromium --with-deps --only-shell
 
       - name: Real-worker protocol and browser journeys
         run: pnpm test:live
