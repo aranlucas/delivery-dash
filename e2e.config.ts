@@ -6,7 +6,7 @@ const config: E2EConfig = {
   targets: [
     {
       engine: web({ viewport: { width: 1024, height: 640 } }),
-      app: { url: "http://127.0.0.1:5173" },
+      app: { url: process.env.TEST_GAME_URL ?? "http://127.0.0.1:5173" },
     },
   ],
   workers: 1,

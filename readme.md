@@ -61,6 +61,16 @@ Open <https://delivery-dash.localhost>. `pnpm dev` runs through [Portless](https
 
 ## Verify
 
+Run the same application checks as CI on your machine. Husky runs `pnpm ci` before a push.
+
+```bash
+pnpm exec e2e-web install chromium   # use --with-deps on fresh Linux
+pnpm ci
+```
+
+The live suites share a production preview on an available loopback port with fresh Worker
+storage. Browser diagnostics appear in `.e2e/`.
+
 ```bash
 pnpm build
 pnpm test

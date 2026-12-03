@@ -5,5 +5,5 @@
     "checkJs": true,
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.scripts.tsbuildinfo"
   },
-  "include": ["assets/blender/*.mjs"]
+  "include": ["assets/blender/*.mjs", "scripts/ci-live.mjs"]
 }
