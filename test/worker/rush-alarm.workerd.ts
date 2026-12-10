@@ -5,12 +5,6 @@ import { expect, test, vi } from "vitest";
 import { generateCity, generateOrders, type Place } from "../../src/shared/city.ts";
 import { decodeServerMessage, type ServerMessage } from "../../src/shared/wire-schema.ts";
 
-declare module "cloudflare:workers" {
-  interface ProvidedEnv {
-    RACE_ROOM: Env["RACE_ROOM"];
-  }
-}
-
 test("Rush publishes standings when its three-minute Durable Object alarm falls due", async () => {
   const room = "TIME";
   const worker = exports.default;
