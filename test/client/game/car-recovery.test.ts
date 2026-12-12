@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { blocked, generateCity, groundHeightAt, roadCenter, safeTravel } from "@/shared/city.ts";
+import {
+  WORLD_HALF,
+  blocked,
+  generateCity,
+  groundHeightAt,
+  roadCenter,
+  safeTravel,
+} from "@/shared/city.ts";
 import { findCarRecovery } from "@/client/game/car-recovery.ts";
 
-test("recovery from buildings, ramps, roofs and map edges finds a flat clear nearby street", () => {
+test("recovery from buildings, ramps, roofs and map edges leaves room to accelerate", () => {
   for (const seed of [1, 99, 777, 2026, 12345]) {
     const city = generateCity(seed);
     const spawn = city.spawns[0];
@@ -14,6 +21,8 @@ test("recovery from buildings, ramps, roofs and map edges finds a flat clear nea
       ...city.ramps,
       { x: 298, z: 298 },
       { x: -298, z: -298 },
+      { x: WORLD_HALF - 5, z: roadCenter(4) },
+      { x: roadCenter(4), z: WORLD_HALF - 5 },
     ];
 
     for (const pose of positions) {
@@ -25,8 +34,8 @@ test("recovery from buildings, ramps, roofs and map edges finds a flat clear nea
           city,
           recovered.x,
           recovered.z,
-          Math.sin(recovered.yaw),
-          Math.cos(recovered.yaw),
+          16 * Math.sin(recovered.yaw),
+          16 * Math.cos(recovered.yaw),
           0,
         ),
         1,
@@ -35,6 +44,22 @@ test("recovery from buildings, ramps, roofs and map edges finds a flat clear nea
       assert.ok(Math.hypot(recovered.x - pose.x, recovered.z - pose.z) < 85);
     }
   }
+});
+
+test("reset at the waterfront turns back into town without skipping down the street", () => {
+  const city = generateCity(99);
+  const coast = -WORLD_HALF + 5;
+  const cross = roadCenter(4);
+  const west = { x: coast, z: cross, yaw: -Math.PI / 2 };
+  const north = { x: cross, z: coast, yaw: Math.PI };
+
+  const eastbound = findCarRecovery(city, west, west);
+  assert.equal(eastbound.yaw, Math.PI / 2);
+  assert.ok(Math.hypot(eastbound.x - west.x, eastbound.z - west.z) < 10);
+
+  const southbound = findCarRecovery(city, north, north);
+  assert.equal(southbound.yaw, 0);
+  assert.ok(Math.hypot(southbound.x - north.x, southbound.z - north.z) < 10);
 });
 
 test("a clear street preserves the driving direction and avoids nearby traffic", () => {
