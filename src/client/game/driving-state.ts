@@ -16,6 +16,8 @@ export const cameraPose = { yaw: 0 };
 /** Signed forward speed from the own-car simulation, shared with wheel animation. */
 export const wheelDrive = { speed: 0 };
 
+export const RECOVERY_SECONDS = 1.6;
+
 /** UI and keyboard share one request; the frame loop owns the actual recovery. */
 export const drivingRequests = { recovery: 0 };
 
@@ -90,4 +92,17 @@ export const drivingTelemetry: DrivingTelemetry = { ...initialTelemetry };
 export function resetTelemetry() {
   const { rewardSequence, recoverySequence } = drivingTelemetry;
   Object.assign(drivingTelemetry, initialTelemetry, { rewardSequence, recoverySequence });
+}
+
+/** Advance HUD timers and return the bounded step for driving physics. */
+export function advanceDrivingTimers(dt: number) {
+  const d = Math.min(dt, 0.05);
+  // Reset follows elapsed time. Ignore sub-nanosecond rounding left at the boundary.
+  const remaining = drivingTelemetry.recoverySeconds - dt;
+  drivingTelemetry.recoverySeconds = remaining > 1e-9 ? remaining : 0;
+
+  drivingTelemetry.padPulse = Math.max(0, drivingTelemetry.padPulse - d);
+  drivingTelemetry.impactPulse = Math.max(0, drivingTelemetry.impactPulse - d * 2.8);
+
+  return d;
 }

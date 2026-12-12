@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { drivingTelemetry, resetTelemetry } from "@/client/game/driving-state.ts";
+import {
+  RECOVERY_SECONDS,
+  advanceDrivingTimers,
+  drivingTelemetry,
+  resetTelemetry,
+} from "@/client/game/driving-state.ts";
 
 test("recovery clears active driving effects without replaying audio or camera events", () => {
   const saved = { ...drivingTelemetry };
@@ -33,5 +38,35 @@ test("recovery clears active driving effects without replaying audio or camera e
     assert.equal(drivingTelemetry.recoverySequence, 9);
   } finally {
     Object.assign(drivingTelemetry, saved);
+  }
+});
+
+test.each([60, 10])("reset is available after 1.6 seconds at %i FPS", (fps) => {
+  drivingTelemetry.recoverySeconds = RECOVERY_SECONDS;
+
+  try {
+    for (let frame = 0; frame < 1.6 * fps - 1; frame++) {
+      advanceDrivingTimers(1 / fps);
+    }
+
+    assert.ok(drivingTelemetry.recoverySeconds > 0);
+    advanceDrivingTimers(1 / fps);
+    assert.equal(drivingTelemetry.recoverySeconds, 0);
+  } finally {
+    resetTelemetry();
+  }
+});
+
+test("resuming after a suspended tab expires reset without simulating the gap", () => {
+  drivingTelemetry.recoverySeconds = RECOVERY_SECONDS;
+  drivingTelemetry.padPulse = 1;
+
+  try {
+    const step = advanceDrivingTimers(30);
+    assert.equal(drivingTelemetry.recoverySeconds, 0);
+    assert.equal(step, 0.05);
+    assert.equal(drivingTelemetry.padPulse, 0.95);
+  } finally {
+    resetTelemetry();
   }
 });
