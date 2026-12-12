@@ -24,6 +24,7 @@
     "src/client/game/traffic.ts",
     "src/client/game/car-recovery.ts",
     "src/client/game/city/draw-distance.ts",
+    "src/client/game/city/sidewalk.ts",
     "src/client/game/ramp-geometry.ts",
     "src/client/game/slipstream.ts"
   ],

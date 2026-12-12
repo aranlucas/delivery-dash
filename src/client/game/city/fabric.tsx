@@ -2,11 +2,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import {
-  BLOCK_SIZE,
   DECK_HALF,
   GRID_SIZE,
+  PITCH,
   ROAD_WIDTH,
-  WORLD_HALF,
   blockCenter,
   zoneAt,
   roadCenter,
@@ -21,7 +20,15 @@ import {
   makeFacade,
   makeGrassTexture,
   makePavingTexture,
+  makeSidewalkTexture,
 } from "../textures";
+import {
+  CROSSING_WIDTH,
+  CROSSING_OFFSET,
+  INNER_EDGE,
+  WALK_HEIGHT,
+  sidewalkGeometry,
+} from "./sidewalk";
 import { Shopfronts } from "./shopfronts";
 import { PROP_DRAW_DISTANCE, boxInstance, useInstances, type Instance } from "./instances";
 
@@ -176,14 +183,14 @@ interface BlocksProps {
   city: CityData;
 }
 
-/** City blocks are all the same size, so the sidewalk slab and its surface instance cleanly. */
+/** One continuous perimeter meets either a lawn or a paved block at the same height. */
 export function Blocks({ city }: BlocksProps) {
   const {
-    slabs: slabInstances,
+    walks: walkInstances,
     parkTops: parkTopInstances,
     cityTops: cityTopInstances,
   } = useMemo(() => {
-    const localSlabs: Instance[] = [];
+    const localWalks: Instance[] = [];
     const localParkTops: Instance[] = [];
     const localCityTops: Instance[] = [];
 
@@ -196,22 +203,23 @@ export function Blocks({ city }: BlocksProps) {
           continue;
         }
 
-        localSlabs.push({ pos: [x, 0.06, z] });
+        for (let side = 0; side < 4; side++) {
+          localWalks.push({ pos: [x, 0, z], rotY: (side * Math.PI) / 2 });
+        }
+
         const park = city.parks.some((p) => Math.abs(p[0] - x) < 1 && Math.abs(p[1] - z) < 1);
-        (park ? localParkTops : localCityTops).push({ pos: [x, 0.2, z] });
+        (park ? localParkTops : localCityTops).push({ pos: [x, WALK_HEIGHT, z] });
       }
     }
 
-    return { slabs: localSlabs, parkTops: localParkTops, cityTops: localCityTops };
+    return { walks: localWalks, parkTops: localParkTops, cityTops: localCityTops };
   }, [city]);
 
-  const slabGeometry = useMemo(
-    () => new RoundedBoxGeometry(BLOCK_SIZE + 3, 0.24, BLOCK_SIZE + 3, 2, 0.1),
-    [],
-  );
+  const walkGeometry = useMemo(() => sidewalkGeometry(), []);
+  const sidewalk = useMemo(() => makeSidewalkTexture(), []);
 
   const topGeometry = useMemo(
-    () => new RoundedBoxGeometry(BLOCK_SIZE - 1, 0.16, BLOCK_SIZE - 1, 2, 0.07),
+    () => new THREE.PlaneGeometry(INNER_EDGE * 2, INNER_EDGE * 2).rotateX(-Math.PI / 2),
     [],
   );
 
@@ -219,30 +227,31 @@ export function Blocks({ city }: BlocksProps) {
   const grass = useMemo(() => makeGrassTexture(), []);
   useEffect(
     () => () => {
-      slabGeometry.dispose();
+      walkGeometry.dispose();
+      sidewalk.dispose();
       topGeometry.dispose();
       paving.dispose();
       grass.dispose();
     },
-    [grass, paving, slabGeometry, topGeometry],
+    [grass, paving, sidewalk, walkGeometry, topGeometry],
   );
 
-  const slabMesh = useRef<THREE.InstancedMesh>(null);
+  const walkMesh = useRef<THREE.InstancedMesh>(null);
   const parkMesh = useRef<THREE.InstancedMesh>(null);
   const cityMesh = useRef<THREE.InstancedMesh>(null);
 
-  useInstances(slabMesh, slabInstances);
+  useInstances(walkMesh, walkInstances);
   useInstances(parkMesh, parkTopInstances);
   useInstances(cityMesh, cityTopInstances);
 
   return (
     <>
       <instancedMesh
-        ref={slabMesh}
-        args={[slabGeometry, undefined, slabInstances.length]}
+        ref={walkMesh}
+        args={[walkGeometry, undefined, walkInstances.length]}
         receiveShadow
       >
-        <meshStandardMaterial color="#c3ae91" roughness={0.86} />
+        <meshStandardMaterial map={sidewalk} flatShading roughness={0.9} />
       </instancedMesh>
       <instancedMesh
         ref={parkMesh}
@@ -270,37 +279,34 @@ export function RoadMarkings({ city }: RoadMarkingsProps) {
   const dashes = useMemo(() => {
     const items: Instance[] = [];
 
-    for (let i = 0; i < GRID_SIZE; i++) {
-      const c = roadCenter(i);
-
-      for (let d = -WORLD_HALF + 4; d < WORLD_HALF - 4; d += 7) {
-        if (!zoneAt(c, d + 1.5)) {
-          items.push({ pos: [c, 0.03, d + 1.5], scale: [0.35, 1, 3] });
-        }
-
-        if (!zoneAt(d + 1.5, c)) {
-          items.push({ pos: [d + 1.5, 0.03, c], scale: [3, 1, 0.35] });
-        }
-      }
-    }
-
-    // Shoulder lines stop short of each crosswalk.
+    // Keep centre dashes and shoulder lines inside each pair of crossings.
     const edge = ROAD_WIDTH / 2 - 2.5;
+    const length = PITCH - 2 * CROSSING_OFFSET - CROSSING_WIDTH - 1;
 
     for (let i = 0; i < GRID_SIZE; i++) {
       for (let j = 0; j < GRID_SIZE; j++) {
         const center = blockCenter(j);
         const road = roadCenter(i);
 
+        for (let d = center - 10.5; d <= center + 10.5; d += 7) {
+          if (!zoneAt(road, d)) {
+            items.push({ pos: [road, 0.03, d], scale: [0.35, 1, 3] });
+          }
+
+          if (!zoneAt(d, road)) {
+            items.push({ pos: [d, 0.03, road], scale: [3, 1, 0.35] });
+          }
+        }
+
         for (const side of [-1, 1]) {
           const line = road + side * edge;
 
           if (!zoneAt(line, center)) {
-            items.push({ pos: [line, 0.027, center], scale: [0.125, 1, BLOCK_SIZE - 4] });
+            items.push({ pos: [line, 0.027, center], scale: [0.125, 1, length] });
           }
 
           if (!zoneAt(center, line)) {
-            items.push({ pos: [center, 0.027, line], scale: [BLOCK_SIZE - 4, 1, 0.125] });
+            items.push({ pos: [center, 0.027, line], scale: [length, 1, 0.125] });
           }
         }
       }
@@ -341,66 +347,15 @@ export function RoadMarkings({ city }: RoadMarkingsProps) {
   );
 }
 
-export function ArcadeCurbs() {
-  const { yellow: yellowInstances, black: blackInstances } = useMemo(() => {
-    const yellow: Instance[] = [];
-    const black: Instance[] = [];
-    const edge = BLOCK_SIZE / 2 + 1.62;
-
-    for (let gx = 0; gx < GRID_SIZE; gx++) {
-      for (let gz = 0; gz < GRID_SIZE; gz++) {
-        const cx = blockCenter(gx);
-        const cz = blockCenter(gz);
-
-        if (zoneAt(cx, cz)) {
-          continue;
-        }
-
-        for (let n = -BLOCK_SIZE / 2 + 2; n < BLOCK_SIZE / 2; n += 4) {
-          const target = (Math.floor((n + BLOCK_SIZE / 2) / 4) + gx + gz) % 2 ? black : yellow;
-          target.push(
-            {
-              pos: [cx + n, 0.31, cz - edge],
-              scale: [4.05, 0.38, 0.46],
-            },
-            {
-              pos: [cx + n, 0.31, cz + edge],
-              scale: [4.05, 0.38, 0.46],
-            },
-            {
-              pos: [cx - edge, 0.31, cz + n],
-              scale: [0.46, 0.38, 4.05],
-            },
-            {
-              pos: [cx + edge, 0.31, cz + n],
-              scale: [0.46, 0.38, 4.05],
-            },
-          );
-        }
-      }
-    }
-
-    return { yellow, black };
-  }, []);
-
-  const yellowMesh = useRef<THREE.InstancedMesh>(null);
-  const blackMesh = useRef<THREE.InstancedMesh>(null);
-
-  useInstances(yellowMesh, yellowInstances, PROP_DRAW_DISTANCE);
-  useInstances(blackMesh, blackInstances, PROP_DRAW_DISTANCE);
-
-  return (
-    <>
-      <instancedMesh ref={yellowMesh} args={[undefined, undefined, yellowInstances.length]}>
-        <boxGeometry />
-        <meshStandardMaterial color="#ffb600" roughness={0.72} />
-      </instancedMesh>
-      <instancedMesh ref={blackMesh} args={[undefined, undefined, blackInstances.length]}>
-        <boxGeometry />
-        <meshStandardMaterial color="#15191d" roughness={0.82} />
-      </instancedMesh>
-    </>
-  );
+function addCrossing(items: Instance[], x: number, z: number, alongX: boolean) {
+  for (let stripe = -3; stripe <= 3; stripe++) {
+    const offset = stripe * 1.42;
+    items.push({
+      pos: alongX ? [x + offset, 0.026, z] : [x, 0.026, z + offset],
+      scale: alongX ? [0.78, CROSSING_WIDTH, 1] : [CROSSING_WIDTH, 0.78, 1],
+      rotX: -Math.PI / 2,
+    });
+  }
 }
 
 export function Crosswalks() {
@@ -416,17 +371,16 @@ export function Crosswalks() {
           continue;
         }
 
-        for (let s = -2; s <= 2; s++) {
-          items.push(
-            {
-              pos: [x + s * 1.65, 0.05, z + ROAD_WIDTH / 2 - 1.2],
-              scale: [0.92, 0.025, 3.8],
-            },
-            {
-              pos: [x + ROAD_WIDTH / 2 - 1.2, 0.05, z + s * 1.65],
-              scale: [3.8, 0.025, 0.92],
-            },
-          );
+        for (const side of [-1, 1]) {
+          const shift = side * CROSSING_OFFSET;
+
+          if (gz > 0 || side > 0) {
+            addCrossing(items, x, z + shift, true);
+          }
+
+          if (gx > 0 || side > 0) {
+            addCrossing(items, x + shift, z, false);
+          }
         }
       }
     }
@@ -438,9 +392,9 @@ export function Crosswalks() {
   useInstances(mesh, stripes, PROP_DRAW_DISTANCE);
 
   return (
-    <instancedMesh ref={mesh} args={[undefined, undefined, stripes.length]}>
-      <boxGeometry />
-      <meshBasicMaterial color="#fff2c4" />
+    <instancedMesh ref={mesh} args={[undefined, undefined, stripes.length]} receiveShadow>
+      <planeGeometry />
+      <meshStandardMaterial color="#e1ded2" roughness={0.89} />
     </instancedMesh>
   );
 }

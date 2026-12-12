@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { CROSSING_CENTER, CROSSING_WIDTH, HALF_STRIP, STRIP_DEPTH } from "./city/sidewalk";
 import { mulberry32 } from "../../shared/rng";
 
 /** One facade tile covers this much of the world, so windows keep a constant size on every block. */
@@ -11,9 +12,10 @@ export function storeys(height: number, rows: number) {
   return Math.max(1, Math.round((height * rows) / FACADE_TILE_Y));
 }
 
-const canvas = (size: number) => {
+const canvas = (size: number, height = size) => {
   const element = document.createElement("canvas");
-  element.width = element.height = size;
+  element.width = size;
+  element.height = height;
 
   const context = element.getContext("2d");
 
@@ -48,7 +50,7 @@ function grain(
   for (let i = 0; i < count; i++) {
     const shade = Math.floor(rng() * 255);
     ctx.fillStyle = `rgba(${shade},${shade},${shade},${alpha})`;
-    ctx.fillRect(rng() * size, rng() * size, 1.5, 1.5);
+    ctx.fillRect(rng() * size, rng() * ctx.canvas.height, 1.5, 1.5);
   }
 }
 
@@ -416,28 +418,113 @@ export function makeAsphaltTexture() {
   return finish(element, 72);
 }
 
-/** Paving slabs for the block surfaces, with joints and a little colour drift per slab. */
+/** Shallow bevels and staggered seams on warm, speckled flagstones. */
 export function makePavingTexture() {
-  const size = 256;
-  const cells = 6;
-
+  const size = 512;
   const [element, ctx] = canvas(size);
   const rng = mulberry32(23);
-  ctx.fillStyle = "#8d8578";
+  ctx.fillStyle = "#938e87";
   ctx.fillRect(0, 0, size, size);
-  const step = size / cells;
 
-  for (let c = 0; c < cells; c++) {
-    for (let r = 0; r < cells; r++) {
-      const shade = 208 + Math.floor(rng() * 26);
-      ctx.fillStyle = `rgb(${shade},${shade - 12},${shade - 32})`;
-      ctx.fillRect(c * step + 1.5, r * step + 1.5, step - 3, step - 3);
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 4; col++) {
+      const x = col * 128 + (row % 2) * 64;
+      const y = row * 64;
+      const tone = 184 + Math.floor(rng() * 19);
+
+      for (const left of x + 128 > size ? [x, x - size] : [x]) {
+        ctx.fillStyle = "#e7e1d4";
+        ctx.fillRect(left + 1, y + 1, 126, 62);
+        ctx.fillStyle = `rgb(${tone + 6},${tone + 2},${tone - 5})`;
+        ctx.fillRect(left + 2, y + 3, 125, 60);
+      }
     }
   }
 
-  grain(ctx, rng, size, 1400, 0.06);
+  grain(ctx, rng, size, 32000, 0.12);
 
   return finish(element, 5);
+}
+
+/** A single strip wraps the four sides. All paint coordinates here are in metres. */
+export function makeSidewalkTexture() {
+  const width = 2048;
+  const [element, ctx] = canvas(width, 160);
+  const rng = mulberry32(76);
+  ctx.save();
+  ctx.translate(width / 2, 0);
+  ctx.scale(width / (2 * HALF_STRIP), element.height / STRIP_DEPTH);
+  ctx.fillStyle = "#847c73";
+  ctx.fillRect(-HALF_STRIP, 0, HALF_STRIP * 2, STRIP_DEPTH);
+
+  // A terracotta soldier course separates the pedestrian path from the curb.
+  for (let i = -16; i < 16; i++) {
+    const x = i * 1.2;
+    const shade = 187 + Math.floor(rng() * 19);
+    ctx.fillStyle = "#e9e3d6";
+    ctx.fillRect(x + 0.01, 0.01, 1.18, 1.33);
+    ctx.fillStyle = `rgb(${shade + 6},${shade + 2},${shade - 5})`;
+    ctx.fillRect(x + 0.03, 0.04, 1.16, 1.3);
+
+    for (let j = 0; j < 6; j++) {
+      const brick = 155 + Math.floor(rng() * 37);
+      ctx.fillStyle = `rgb(${brick},${brick - 55},${brick - 74})`;
+      ctx.fillRect(x + j * 0.2 + 0.01, 1.39, 0.18, 0.36);
+    }
+
+    ctx.fillStyle = "#d5cfc2";
+    ctx.fillRect(x + 0.012, 1.8, 1.176, 0.3);
+    ctx.fillStyle = "#f4ebd9";
+    ctx.fillRect(x + 0.012, 2.1, 1.176, 0.05);
+    ctx.fillStyle = "#aea99e";
+    ctx.fillRect(x + 0.012, 2.15, 1.176, 0.18);
+  }
+
+  const channel = ctx.createLinearGradient(0, 2.34, 0, STRIP_DEPTH);
+  channel.addColorStop(0, "#474342");
+  channel.addColorStop(0.22, "#8c847a");
+  channel.addColorStop(0.8, "#a1998e");
+  channel.addColorStop(1, "#494544");
+  ctx.fillStyle = channel;
+  ctx.fillRect(-HALF_STRIP, 2.34, 2 * HALF_STRIP, STRIP_DEPTH - 2.34);
+
+  for (const side of [-1, 1]) {
+    const left = side * CROSSING_CENTER - CROSSING_WIDTH / 2;
+    ctx.fillStyle = "#bfb8ac";
+    ctx.fillRect(left, 0, CROSSING_WIDTH, 2.34);
+    ctx.fillStyle = "#e8a337";
+    ctx.fillRect(left + 0.1, 1.13, CROSSING_WIDTH - 0.2, 0.69);
+
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 20; col++) {
+        const x = left + 0.16 + col * 0.13;
+        const y = 1.21 + row * 0.13;
+        ctx.fillStyle = "#ae6526";
+        ctx.fillRect(x - 0.035, y, 0.07, 0.07);
+        ctx.fillStyle = "#ffcf5c";
+        ctx.fillRect(x - 0.035, y - 0.025, 0.07, 0.05);
+      }
+    }
+
+    const drain = side * 12;
+    ctx.fillStyle = "#343537";
+    ctx.fillRect(drain - 0.61, 2.36, 1.22, 0.52);
+    ctx.fillStyle = "#747577";
+    ctx.fillRect(drain - 0.56, 2.39, 1.12, 0.46);
+    ctx.fillStyle = "#21252b";
+
+    for (let i = 0; i < 11; i++) {
+      ctx.fillRect(drain - 0.53 + i * 0.1, 2.43, 0.065, 0.38);
+    }
+  }
+
+  ctx.restore();
+  grain(ctx, rng, width, 35000, 0.15);
+  const map = finish(element);
+  map.wrapT = THREE.ClampToEdgeWrapping;
+  map.anisotropy = 8;
+
+  return map;
 }
 
 /** Mown grass for the park blocks: banded mowing stripes plus tuft noise. */
