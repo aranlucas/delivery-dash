@@ -58,6 +58,14 @@ def export(name,solids):
 def shop(accent):
     box('solid shop',(0,0,1.9),(8.5,6,3.8),'cream')
     box('roof fascia',(0,0,3.9),(8.5,6,.2),accent)
+    box('cap rail',(0,0,3.77),(8.7,6.22,.15),'dark')
+    box('transom',(0,-3.09,2.35),(7.5,.1,.09),'cream')
+    for side in [-1,1]:
+        box('counter',(side*2.36,-3.07,.9),(2.19,.05,.18),'dark')
+        box('shop pier',(side*4.05,-3.05,1.87),(.31,.16,3.74),accent)
+        for x in [1.64,2.45]:
+            prism('reflected light',[(side*x,1.24),(side*(x+.47),2.18),
+                  (side*(x+.7),2.18),(side*(x+.23),1.24)],.015,-3.06,'mint')
     box('window',(0,-3.025,1.65),(7.4,.05,2.3),'glass')
     for x in [-3.75,-1.2,1.2,3.75]:box('window mullion',(x,-3.07,1.6),(.12,.08,2.6),accent)
     box('door',(0,-3.08,1.2),(1.65,.08,2.4),'dark')
@@ -115,17 +123,21 @@ box('roller door',(0,-3.12,1.6),(5.8,.1,2.65),'dark')
 for z in [.5,.85,1.2,1.55,1.9,2.25,2.6]:box('roller slat',(0,-3.185,z),(5.65,.04,.05),'glass')
 for x in [-3.3,3.3]:
     box('dock bumper',(x,-3.1,.8),(.35,.15,1.5),'gold')
-box('rooftop parcel',(0,0,5.1),(3.3,2.6,2.2),'gold')
-box('parcel tape',(0,0,6.22),(.5,2.64,.04),'cream')
-box('parcel tape',(0,-1.32,5.1),(.5,.04,2.2),'cream')
-box('shipping label',(.88,-1.34,5.3),(.9,.04,.65),'white')
-for x in [.58,.66,.79,1,1.08,1.18]:
-    box('label code',(x,-1.37,5.32),(.04,.025,.32),'dark')
+# A fluted bamboo steamer and a pleated dumpling, within the original roof sign.
+for z,r,h,tint in [(4.5,1.23,.94,'gold'),(4.14,1.29,.12,'coral'),(4.92,1.3,.15,'coral')]:
+    bpy.ops.mesh.primitive_cylinder_add(vertices=12,radius=r,depth=h,location=(0,0,z))
+    bpy.context.object.scale.x=1.26
+    finish(bpy.context.object,'steamer',tint)
+ellipsoid('dumpling',(0,0,5.35),(1.47,1.12,.71),'white')
+for i in range(-3,4):
+    pleat=ellipsoid('pleat',(i*.306,0,6.025-.037*i*i),(.23,.23,.18),'cream')
+    pleat.rotation_euler.y=i*.23
+for x in [-.46,.46]:
+    ellipsoid('eye',(x,-1.06,5.41),(.09,.045,.13),'dark')
+    ellipsoid('cheek',(x*1.52,-.99,5.26),(.13,.044,.07),'coral')
 for side in [-1,1]:
-    box('cross strap',(side*1.66,0,5.1),(.04,.38,2.2),'cream')
     for z in [.45,1,1.45]:
         box('bumper band',(side*3.3,-3.19,z),(.36,.05,.18),'dark')
-box('cross strap',(0,0,6.24),(3.33,.38,.04),'cream')
 solids += [proxy(0,0,5.1,3.3,2.6,2.24)]
 export('depot',solids)
 
@@ -142,7 +154,7 @@ box('header',(0,0,16),(22,2,2),'dark')
 for face in [-1,1]:
     box('header stripe',(0,face*1.03,16.6),(21,.08,.28),'mint')
     for x in [-8,-6,6,8]:
-        prism('header arrow',[(x-.6,15.5),(x,16),(x-.6,16.5),(x+.05,16.5),(x+.65,16),(x+.05,15.5)],.1,face*1.1,'gold')
+        prism('header arrow',[(x+dx*(-1 if x>0 else 1),z) for dx,z in [(-.6,15.5),(0,16),(-.6,16.5),(.05,16.5),(.65,16),(.05,15.5)]],.1,face*1.1,'gold')
     box('center panel',(0,face*1.08,16),(7,.08,.85),'coral')
     for i in range(16):
         box('finish check',((i-7.5)*.42,face*1.14,15.79+.42*(i%2)),(.42,.05,.42),'white')

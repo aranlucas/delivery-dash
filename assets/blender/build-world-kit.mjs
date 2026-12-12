@@ -268,7 +268,24 @@ for (const [x, material] of materialPositions([
   [7.5, "teal"],
 ])) {
   cylinder(market, "navy", [x, 2.2, -2.15], 0.09, 4.4);
-  cone(market, material, [x, 4.42, -2.15], 2.65, 0.52);
+
+  for (let panel = 0; panel < 12; panel++) {
+    const start = (panel * Math.PI) / 6;
+    const shade = panel % 2 ? "cream" : material;
+    add(market, new THREE.ConeGeometry(2.65, 0.72, 3, 1, true, start, Math.PI / 6), shade, [
+      x,
+      4.52,
+      -2.15,
+    ]);
+    add(
+      market,
+      new THREE.CylinderGeometry(2.65, 2.65, 0.2, 3, 1, true, start, Math.PI / 6),
+      shade,
+      [x, 4.06, -2.15],
+    );
+  }
+
+  cylinder(market, "gold", [x, 4.92, -2.15], 0.14, 0.24);
 
   for (const angle of [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4]) {
     beam(
@@ -287,7 +304,11 @@ for (const [x, z] of [
   [-9.8, 1.15],
   [9.8, 1.15],
 ]) {
-  box(market, "gold", [x, 0.55, z], [1.1, 1.1, 1.1]);
+  box(market, "wood", [x, 0.55, z], [1, 1, 1]);
+
+  for (const y of [0.15, 0.5, 0.85]) {
+    box(market, "gold", [x, y, z], [1.1, 0.24, 1.1]);
+  }
 }
 
 box(market, "wood", [0, 0.75, -2], [3.4, 0.38, 1.4]);
@@ -376,6 +397,38 @@ beam(harbor, "cream", [0.8, 8.2, boatZ + 0.2], [3.5, 5, boatZ + 0.2], 0.055);
 
 beam(harbor, "cream", [3.5, 8.2, boatZ + 0.2], [8.5, 2.56, boatZ + 0.2], 0.055);
 
+for (const side of [-1, 1]) {
+  const z = boatZ + 0.2 + side * 1.38;
+
+  const rail = [
+    [-1, 2.55],
+    [0.85, 2.97],
+    [6.6, 2.97],
+    [8.15, 2.55],
+  ];
+
+  for (const x of [0.85, 6.6]) {
+    cylinder(harbor, "cream", [x, 2.75, z], 0.055, 0.45, 6);
+  }
+
+  for (let i = 1; i < rail.length; i++) {
+    beam(
+      harbor,
+      "cream",
+      [rail[i - 1][0], rail[i - 1][1], z],
+      [rail[i][0], rail[i][1], z],
+      0.065,
+      6,
+    );
+  }
+
+  add(harbor, new THREE.TorusGeometry(0.33, 0.095, 6, 14), "coral", [
+    3.82,
+    3.17,
+    boatZ + 0.25 + side * 1.68,
+  ]);
+}
+
 // Lower the entire boat together so the hull sits in the water beside the raised dock.
 for (const part of harbor.slice(boatPartsStart)) {
   part.position.y -= 1.6;
@@ -395,7 +448,11 @@ for (const [x, material] of materialPositions([
 }
 
 for (const x of [-9, -6, -3, 9]) {
-  box(harbor, "gold", [x, 1.25, -2.5], [1.4, 1.4, 1.4]);
+  box(harbor, "gold", [x, 1.45, -2.5], [1.4, 1.4, 1.4]);
+
+  for (const dx of [-0.46, 0.46]) {
+    box(harbor, "wood", [x + dx, 1.45, -2.5], [0.14, 1.45, 1.45]);
+  }
 }
 
 await exportModel("harbor", harbor);
@@ -442,6 +499,23 @@ for (const x of [-1.45, 1.45]) {
 
 box(plaza, "coral", [0, 3.2, 2.45], [3.8, 1.7, 0.2]);
 
-box(plaza, "cream", [0, 3.2, 2.34], [2.6, 0.22, 0.04]);
+box(plaza, "navy", [0, 4.1, 2.45], [4.25, 0.19, 0.58]);
+
+for (const side of [-1, 1]) {
+  const z = 2.45 + side * 0.115;
+
+  for (const offset of [-1, 0, 1]) {
+    for (const sign of [-1, 1]) {
+      beam(
+        plaza,
+        "cream",
+        [offset + 0.32 * side, 3.2 + 0.43 * sign, z],
+        [offset - 0.22 * side, 3.2, z],
+        0.13,
+        6,
+      );
+    }
+  }
+}
 
 await exportModel("plaza", plaza);

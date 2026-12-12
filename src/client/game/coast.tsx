@@ -137,11 +137,12 @@ for (let i = 0; i < SHORE_PROPS; i++) {
       scale: [1.35, height / 7, 1.35],
     });
 
-    for (let frond = 0; frond < 7; frond++) {
+    for (let frond = 0; frond < 12; frond++) {
       PALM_FRONDS.push({
-        position: [px, height + 0.535, pz],
-        rotation: [0, (frond / 7) * Math.PI * 2 + angle, 0],
-        scale: [0.95, 0.9, 0.95],
+        position: [px, height + 0.04, pz],
+        rotation: [0, (frond / 12) * Math.PI * 2 + angle, 0],
+        color: frond % 2 ? "#a2cc35" : "#51822d",
+        scale: [1, frond % 2 ? 0.75 : 1.4, frond % 2 ? 1.1 : 0.87],
       });
     }
   }
@@ -153,10 +154,10 @@ function BeachPalms() {
   return (
     <>
       <StaticInstances items={PALM_TRUNKS} geometry={palmTrunk} shadows>
-        <meshStandardMaterial color="#8e542d" roughness={0.96} />
+        <meshStandardMaterial vertexColors color="#8e542d" roughness={0.96} />
       </StaticInstances>
       <StaticInstances items={PALM_FRONDS} geometry={palmFrond} shadows>
-        <meshStandardMaterial color="#438452" flatShading roughness={0.9} side={THREE.DoubleSide} />
+        <meshStandardMaterial vertexColors flatShading roughness={0.9} side={THREE.DoubleSide} />
       </StaticInstances>
     </>
   );

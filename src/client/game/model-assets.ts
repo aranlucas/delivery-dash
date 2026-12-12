@@ -6,7 +6,7 @@ import { CAR_ORIGIN_HEIGHT } from "../../shared/vehicle";
 
 // Public assets keep readable filenames, so bump this when Blender output changes. This also
 // invalidates drei's in-memory GLTF cache during development instead of showing stale geometry.
-const ASSET_REVISION = "coastal-fleet-2";
+const ASSET_REVISION = "coastal-fleet-5";
 
 const versioned = (path: string) => `${path}?v=${ASSET_REVISION}`;
 
@@ -67,6 +67,8 @@ function geometry(
 
 type VehicleAsset = {
   body: THREE.BufferGeometry;
+  bright: THREE.BufferGeometry;
+  hubs: THREE.BufferGeometry;
   glass: THREE.BufferGeometry;
   trim: THREE.BufferGeometry;
   headlights: THREE.BufferGeometry;
@@ -83,6 +85,8 @@ export function useVehicleAsset(kind: CarKind): VehicleAsset {
   return useMemo(
     () => ({
       body: geometry(nodes, `${kind}_body`),
+      bright: geometry(nodes, `${kind}_bright`),
+      hubs: geometry(nodes, `${kind}_hubs`),
       glass: geometry(nodes, `${kind}_glass`),
       trim: geometry(nodes, `${kind}_trim`),
       headlights: geometry(nodes, `${kind}_headlights`),
@@ -106,15 +110,18 @@ const elevated = (source: THREE.BufferGeometry) => {
 export function makeFleetGeometry(asset: VehicleAsset) {
   return {
     painted: elevated(asset.body),
+    hubs: elevated(asset.hubs),
     glass: elevated(asset.glass),
     trim: elevated(asset.fleetTrim),
     headlights: elevated(asset.headlights),
     taillights: elevated(asset.taillights),
-    topper: elevated(asset.topper),
   };
 }
 
 interface StreetPropAssets {
+  treeWood: THREE.BufferGeometry;
+  treeLeaves: THREE.BufferGeometry;
+  dishes: Record<"burger" | "bowl" | "donut" | "skewers", THREE.BufferGeometry>;
   hydrant: THREE.BufferGeometry;
   bin: THREE.BufferGeometry;
   bench: THREE.BufferGeometry;
@@ -129,6 +136,14 @@ export function useStreetPropAssets(): StreetPropAssets {
 
   return useMemo(
     () => ({
+      treeWood: geometry(nodes, "prop_tree_wood"),
+      treeLeaves: geometry(nodes, "prop_tree_leaves"),
+      dishes: {
+        burger: geometry(nodes, "prop_burger"),
+        bowl: geometry(nodes, "prop_bowl"),
+        donut: geometry(nodes, "prop_donut"),
+        skewers: geometry(nodes, "prop_skewers"),
+      },
       hydrant: geometry(nodes, "prop_hydrant_mesh"),
       bin: geometry(nodes, "prop_bin_mesh"),
       bench: geometry(nodes, "prop_bench_mesh"),

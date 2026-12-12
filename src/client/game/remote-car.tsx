@@ -23,7 +23,7 @@ const kindFor = (id: string) => {
 };
 
 const lodFor = (distanceSquared: number): CarLod =>
-  distanceSquared < 60 * 60 ? "full" : distanceSquared < 120 * 120 ? "merged" : "box";
+  distanceSquared < 60 * 60 ? "full" : distanceSquared < 120 * 120 ? "merged" : "distant";
 
 const targetPosition = new THREE.Vector3();
 

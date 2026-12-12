@@ -82,6 +82,19 @@ export.offset=0
 
 # Ferris wheel: open spokes, A-frame supports, upright colourful gondolas.
 cylinder('round plinth',(0,0,.45),12,.9,navy)
+cylinder('boarding platform',(0,0,1.07),11.8,.35,teal)
+for side in [-1,1]:
+    for i in range(4):
+        box('boarding steps',(0,side*(9.3+i*.55),1.09-i*.29),(5.5,.61,.32),cream)
+    for x in [-3.25,3.25]:
+        box('ticket kiosk',(x,side*7.4,2.29),(2.4,2.25,2.1),coral)
+        box('ticket window',(x,side*7.4,3.7),(2.18,2,1.25),navy)
+        box('kiosk roof',(x,side*7.4,4.44),(2.85,2.65,.4),gold)
+        for i in [-1,0,1]:
+            box('kiosk stripe',(x+i*.75,side*8.55,2.26),(.38,.09,2),cream)
+    box('marquee',(0,side*7.4,4.77),(9.1,.92,.85),navy)
+    for x in range(-4,5):
+        beam('bulb',(x,side*7.84,4.77),(x,side*7.99,4.77),.23,glass if x%2 else gold)
 for y in [-3,3]:
     for x in [-9,9]: beam('A-frame',(x,y,.9),(0,y,18),.55,cream)
     torus('wheel rim',(0,y,18),13,.35,coral,True)
@@ -90,6 +103,8 @@ for y in [-3,3]:
     beam('hub medallion',(0,y*1.38,18),(0,y*1.44,18),1.5,gold)
     for i in range(12):
         a=i*math.tau/12
+        beam('rim crossbar',(10.8*math.cos(a),y,18+10.8*math.sin(a)),
+             (13*math.cos(a+.26),y,18+13*math.sin(a+.26)),.14,cream)
         beam('spoke',(0,y,18),(13*math.cos(a),y,18+13*math.sin(a)),.13,gold)
 beam('axle',(0,-4,18),(0,4,18),.8,teal)
 for i in range(12):
@@ -120,6 +135,16 @@ for i in range(6):
         window=box('watch window',((r+offset)*math.sin(a),-(r+offset)*math.cos(a),3+i*4),
                    (width,.22,height),mat)
         window.rotation_euler.z=a
+# A sheltered entrance at the base, with a stepped Art Deco pediment.
+for i in range(3):
+    box('front step',(0,-4.61+i*.31,.93+i*.15),(2.55-i*.28,.36,.17),cream)
+box('entry surround',(0,-3.6,2.5),(2,.42,3.2),navy)
+box('entry',(0,-3.85,2.5),(1.48,.16,2.58),teal)
+beam('porthole',(0,-3.92,3),(0,-4,3),.41,gold)
+beam('window',(0,-4,3),(0,-4.05,3),.31,glass)
+for i in range(3):
+    box('pediment',(0,-3.83,4.13+i*.22),(2.57-i*.61,1.28-i*.27,.23),coral if i%2 else cream)
+cylinder('gallery corbel',(0,0,24.35),2.17,1.32,navy,4.06)
 cylinder('eave',(0,0,29.52),3.58,.27,navy)
 cylinder('lantern',(0,0,27.5),2.3,4,glass)
 for i in range(8):
@@ -131,6 +156,12 @@ export('lighthouse')
 
 # Retro-futurist observation tower: stepped fins and a flying-saucer crown.
 cylinder('podium',(0,0,.6),7,1.2,navy)
+cylinder('foyer',(0,0,3.5),5.7,4.7,navy)
+cylinder('foyer canopy',(0,0,5.75),6.65,.65,coral,6)
+for i in range(16):
+    a = i*math.tau/16
+    pane=box('lobby glass',(5.62*math.sin(a),-5.62*math.cos(a),3.4),(1.81,.22,3.7),glass)
+    pane.rotation_euler.z=a
 cylinder('spire',(0,0,27),3.6,53,cream,2)
 for i in range(4):
     a=i*math.tau/4
@@ -171,6 +202,18 @@ for y in [-2,2]:
     beam('boom lower',(-12,y,31),(23,y,31),.35,gold)
     beam('boom upper',(-12,y,34),(23,y,34),.28,gold)
     for x in range(-12,23,5): beam('boom lattice',(x,y,31),(x+5,y,34),.15,cream)
+# A kingpost carries the jib and the short counter-jib on tension stays.
+cylinder('turntable',(0,0,30.53),3.2,.88,navy)
+for y in [-2,2]:
+    for x in [-3,3]:
+        beam('kingpost',(x,y,34),(0,y,40),.28,gold)
+    for x in [-11,11,22]:
+        beam('jib stay',(x,y,34),(0,y,40),.105,navy)
+    for x in [-10.95,-9,-7.05]:
+        box('weight strap',(x,y*1.51,31),(.32,.11,4.15),gold)
+beam('cap beam',(0,-2,40),(0,2,40),.4,coral)
+for x in range(-12,24,5):
+    beam('boom tie',(x,-2,31),(x,2,31),.2,navy)
 box('trolley',(20,0,31),(2,4.6,.8),coral)
 for x in [19.55,20.45]:
     beam('cable',(x,0,31),(x,0,20.5),.09,navy)
@@ -184,7 +227,11 @@ for x in [-8.5,8.5]:
     box('portal foot',(x,0,.35),(1.8,2.6,.7),navy)
     box('portal upright',(x,0,4.4),(1,1.3,8.8),teal)
     box("shoulder",(x,0,7.65),(1.45,1.7,.45),gold)
-    box('luminous inset',(x,-.7,4.8),(.3,.12,6.3),glass)
+    for side in [-1,1]:
+        box('luminous inset',(x,.7*side,4.8),(.3,.12,6.3),glass)
+        for z in [1.1,1.65,2.2]:
+            bar=box('hazard slash',(x,.81*side,z),(.96,.1,.25),gold)
+            bar.rotation_euler.y=math.copysign(.38,x)
 box('portal header',(0,0,8.7),(18,1.4,1.7),coral)
 box('cap rail',(0,0,9.6),(18.5,1.65,.26),navy)
 for side in [-1,1]:

@@ -1,8 +1,10 @@
 import { CAR_ORIGIN_HEIGHT } from "../../shared/vehicle";
 import { Float, Text } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { makeBeaconGlow } from "./textures";
+import { TARGET_RADIUS } from "../../shared/protocol";
 import { worldBearing } from "../../shared/nav";
 import { ownPose } from "./driving-state";
 import type { Place } from "../../shared/city";
@@ -77,30 +79,55 @@ interface TargetBeaconProps {
 /** Grounded delivery zone: pulsing ring + soft pillar + bobbing cone, sitting on the sidewalk plane. */
 export function TargetBeacon({ pos, dropoff }: TargetBeaconProps) {
   const color = dropoff ? "#65f578" : "#ff7a00";
+  const glow = useMemo(() => makeBeaconGlow(), []);
+  useEffect(() => () => glow.dispose(), [glow]);
   const ring = useRef<THREE.Mesh>(null);
-  useFrame(({ clock }) => {
+  const beam = useRef<THREE.Group>(null);
+  useFrame(({ clock, camera }) => {
+    if (beam.current) {
+      beam.current.rotation.y = Math.atan2(camera.position.x - pos[0], camera.position.z - pos[1]);
+    }
+
     const s = 1 + Math.sin(clock.elapsedTime * 2.5) * 0.1;
     ring.current?.scale.set(s, s, 1);
-
-    if (ring.current) {
-      ring.current.rotation.z = clock.elapsedTime * 0.32;
-    }
   });
 
   return (
     <group position={[pos[0], 0, pos[1]]}>
       <mesh ref={ring} rotation-x={-Math.PI / 2} position={[0, 0.34, 0]}>
-        <ringGeometry args={[4.6, 6.4, 8]} />
+        <ringGeometry args={[5.45, 6.12, 64]} />
         <meshBasicMaterial color={color} transparent opacity={0.96} side={THREE.DoubleSide} />
       </mesh>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.32, 0]}>
-        <circleGeometry args={[4.7, 48]} />
+        <circleGeometry args={[TARGET_RADIUS, 64]} />
         <meshBasicMaterial color={color} transparent opacity={0.24} />
       </mesh>
-      <mesh position={[0, 7, 0]}>
-        <cylinderGeometry args={[0.75, 3.1, 18, 20, 1, true]} />
-        <meshBasicMaterial color={color} transparent opacity={0.24} depthWrite={false} />
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.35, 0]}>
+        <ringGeometry args={[TARGET_RADIUS - 0.27, TARGET_RADIUS, 72]} />
+        <meshBasicMaterial color={color} />
       </mesh>
+      <group ref={beam} position={[0, 13.3, 0]}>
+        <mesh>
+          <planeGeometry args={[23, 26]} />
+          <meshBasicMaterial
+            transparent
+            map={glow}
+            color={color}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+          />
+        </mesh>
+        <mesh position-y={-4}>
+          <planeGeometry args={[5, 18]} />
+          <meshBasicMaterial
+            transparent
+            map={glow}
+            color={dropoff ? "#eaffb6" : "#ffe65a"}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+          />
+        </mesh>
+      </group>
       <Float speed={3} floatIntensity={0.5} rotationIntensity={0}>
         <mesh position={[0, 17.35, 0]} rotation-x={-Math.PI / 2}>
           <torusGeometry args={[1.55, 0.12, 6, 16]} />

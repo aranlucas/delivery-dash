@@ -4,7 +4,18 @@ import { CarModel, type CarLod } from "./car-model";
 import type { CarKind } from "./car-geometry";
 import { BoostFlames, DriftSmoke, RushTrails } from "./car-effects";
 
-const TAXI_YELLOW = "#ffd400";
+const TAXI_YELLOW = "#ffb100";
+
+// Mount the parcel on the boot, or on the roof where a hatch, wing or cargo bay occupies it.
+type ParcelPosition = [number, number, number];
+
+const parcelPositions: Record<CarKind, ParcelPosition> = {
+  taxi: [0, 0.71, -1.97],
+  sedan: [0, 0.57, -2.1],
+  sports: [0, 1, 0],
+  hatch: [0, 1.34, -0.46],
+  van: [0, 1.49, -0.93],
+};
 
 interface CarVisualProps {
   color: string;
@@ -31,17 +42,9 @@ export const CarVisual = ({
 
   return (
     <group>
-      <CarModel
-        kind={modelKind}
-        color={own ? TAXI_YELLOW : color}
-        lod={lod}
-        animateWheels={own}
-        topperColor={own ? "#15191d" : color}
-        topperEmissive={own ? "#ff8a00" : color}
-        topperEmissiveIntensity={own ? 0.45 : 0.2}
-      />
+      <CarModel kind={modelKind} color={own ? TAXI_YELLOW : color} lod={lod} animateWheels={own} />
       {lod === "full" && carrying ? (
-        <group position={[0, 0.56, -1.97]}>
+        <group position={parcelPositions[modelKind]}>
           <RoundedBox castShadow args={[1.35, 0.62, 0.85]} radius={0.055} smoothness={1}>
             <meshStandardMaterial color="#f6b73c" roughness={0.8} />
           </RoundedBox>
@@ -61,7 +64,7 @@ export const CarVisual = ({
           <DriftSmoke />
         </>
       ) : null}
-      {name && lod !== "box" ? (
+      {name && lod !== "distant" ? (
         <Suspense fallback={null}>
           <Billboard position={[0, 3.2, 0]}>
             <Text fontSize={0.8} color="white" outlineWidth={0.05} outlineColor="#000">

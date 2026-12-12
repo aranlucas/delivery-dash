@@ -5,14 +5,32 @@ import { CAR_SPECS, wheelPositions, type CarKind } from "./car-geometry";
 import { drivingTelemetry, wheelDrive } from "./driving-state";
 import { useVehicleAsset } from "./model-assets";
 
-export type CarLod = "full" | "merged" | "box";
+export type CarLod = "full" | "merged" | "distant";
 
 type Vec3 = [number, number, number];
 
 const glassMaterial = new THREE.MeshStandardMaterial({
-  color: "#16222e",
-  metalness: 0.5,
-  roughness: 0.08,
+  color: "#424055",
+  metalness: 0.16,
+  roughness: 0.12,
+  envMapIntensity: 1.8,
+});
+
+const cabGlass = new THREE.MeshPhysicalMaterial({
+  color: "#182336",
+  transparent: true,
+  opacity: 0.72,
+  roughness: 0.09,
+  clearcoat: 1,
+  clearcoatRoughness: 0.12,
+  envMapIntensity: 2.3,
+});
+
+const brightwork = new THREE.MeshStandardMaterial({
+  color: "#edf0ff",
+  vertexColors: true,
+  metalness: 0.49,
+  roughness: 0.2,
 });
 
 const trimMaterial = new THREE.MeshStandardMaterial({
@@ -28,9 +46,9 @@ const headlightMaterial = new THREE.MeshStandardMaterial({
 });
 
 const taillightMaterial = new THREE.MeshStandardMaterial({
-  color: "#7a1212",
-  emissive: "#ff2b1e",
-  emissiveIntensity: 1.7,
+  color: "#a81418",
+  emissive: "#ff1710",
+  emissiveIntensity: 0.54,
 });
 
 const tyreMaterial = new THREE.MeshStandardMaterial({
@@ -40,11 +58,15 @@ const tyreMaterial = new THREE.MeshStandardMaterial({
 
 const rimMaterial = new THREE.MeshStandardMaterial({
   color: "#d7dce3",
-  metalness: 0.75,
+  metalness: 0.48,
   roughness: 0.28,
 });
 
-const boxGeometry = new THREE.BoxGeometry(2.5, 1.5, 5.2);
+const topperMaterial = new THREE.MeshStandardMaterial({
+  color: "#ffad00",
+  emissive: "#ff7600",
+  emissiveIntensity: 0.88,
+});
 
 interface WheelProps {
   position: Vec3;
@@ -102,9 +124,6 @@ interface CarModelProps {
   color: string;
   lod?: CarLod;
   animateWheels?: boolean;
-  topperColor?: string;
-  topperEmissive?: string;
-  topperEmissiveIntensity?: number;
 }
 
 export function CarModel({
@@ -112,53 +131,32 @@ export function CarModel({
   color,
   lod = "full",
   animateWheels = false,
-  topperColor = "#15191d",
-  topperEmissive = topperColor,
-  topperEmissiveIntensity = 0.2,
 }: CarModelProps) {
   const bodyMaterial = useMemo(
     () =>
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color,
-        metalness: 0.28,
-        roughness: 0.34,
+        vertexColors: true,
+        metalness: 0.17,
+        roughness: 0.24,
+        clearcoat: 0.82,
+        clearcoatRoughness: 0.14,
       }),
     [color],
   );
 
-  const topperMaterial = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: topperColor,
-        emissive: topperEmissive,
-        emissiveIntensity: topperEmissiveIntensity,
-        roughness: 0.5,
-      }),
-    [topperColor, topperEmissive, topperEmissiveIntensity],
-  );
-
-  useEffect(
-    () => () => {
-      bodyMaterial.dispose();
-      topperMaterial.dispose();
-    },
-    [bodyMaterial, topperMaterial],
-  );
+  useEffect(() => () => bodyMaterial.dispose(), [bodyMaterial]);
   const geometry = useVehicleAsset(kind);
   const spec = CAR_SPECS[kind];
-
-  if (lod === "box") {
-    return (
-      <mesh geometry={boxGeometry} material={bodyMaterial} position={[0, -0.05, 0]} castShadow />
-    );
-  }
 
   return (
     <>
       <mesh geometry={geometry.body} material={bodyMaterial} castShadow />
-      <mesh geometry={geometry.glass} material={glassMaterial} />
+      <mesh geometry={geometry.glass} material={kind === "taxi" ? cabGlass : glassMaterial} />
+      {lod !== "full" && <mesh geometry={geometry.fleetTrim} material={trimMaterial} />}
       {lod === "full" && (
         <>
+          <mesh geometry={geometry.bright} material={brightwork} />
           <mesh geometry={geometry.trim} material={trimMaterial} />
           <mesh geometry={geometry.headlights} material={headlightMaterial} />
           <mesh geometry={geometry.taillights} material={taillightMaterial} />
