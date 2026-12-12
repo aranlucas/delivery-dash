@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test, vi, type TestContext } from "vitest";
+import { findCarRecovery, type RecoveryPose } from "@/client/game/car-recovery.ts";
 import { generateCity, generateOrders } from "@/shared/city.ts";
 import { CHECKPOINT_COUNT, getObjective, type GameMode } from "@/shared/game-modes.ts";
 import {
@@ -295,6 +296,64 @@ test("countdown survives eviction and cannot start early or lose the Rush deadli
   for (const socket of game.sockets) {
     assert.deepEqual(phases(socket), ["racing"]);
   }
+});
+
+test("Rush keeps cargo and the original deadline across two car recoveries and a room reload", async (t) => {
+  const game = await setup(t);
+  const seed = 99;
+  await game.storage.put("state", { ...game.storage.room(), seed });
+  game.evict();
+  await game.start();
+
+  const driver = game.sockets[0];
+  const id = required(driver.attachment).playerId;
+  const start = required(game.storage.room().raceStartedAt);
+  const city = generateCity(seed);
+  const [order] = generateOrders(seed);
+  const [x, z] = city.restaurants[order.restaurantId].stop;
+  const [dropX, dropZ] = city.houses[order.houseId].stop;
+
+  const visit = (pose: RecoveryPose) => game.send(0, { t: "pos", ...pose, y: 0.8, speed: 0 });
+
+  const recover = async (pose: RecoveryPose, elapsed: number) => {
+    game.advance(start + elapsed);
+    // Traffic occupies the current spot, forcing each reset to move the car.
+    const recovered = findCarRecovery(city, pose, pose, [pose]);
+    assert.ok(recovered.x !== pose.x || recovered.z !== pose.z);
+    await visit(recovered);
+    const state = game.storage.room();
+    assert.equal(state.players[id].leg, "dropoff");
+    assert.equal(state.players[id].deliveries, 0);
+    assert.equal(state.raceEndsAt, start + 180_000);
+    assert.equal(game.storage.alarmAt, state.raceEndsAt);
+
+    return recovered;
+  };
+
+  const pickup = { x, z, yaw: 0 };
+  await visit(pickup);
+  const first = await recover(pickup, 2000);
+  game.evict();
+  await recover(first, 4000);
+
+  const dropoff = { x: dropX, z: dropZ, yaw: 0 };
+  await visit(dropoff);
+  await visit(dropoff);
+  assert.deepEqual(
+    driver.messages
+      .filter((message) => message.t === "progress")
+      .map(({ leg, deliveries }) => [leg, deliveries]),
+    [
+      ["dropoff", 0],
+      ["pickup", 1],
+    ],
+  );
+
+  game.advance(start + 180_000);
+  await game.alarm();
+  const winner = driver.messages.find((message) => message.t === "win")?.standings[0];
+  assert.equal(winner?.id, id);
+  assert.equal(winner?.deliveries, 1);
 });
 
 for (const first of ["alarm", "pose"] as const) {

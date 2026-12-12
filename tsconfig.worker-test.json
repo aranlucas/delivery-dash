@@ -9,6 +9,7 @@
     "test/worker",
     "src/worker",
     "src/shared",
+    "src/client/game/car-recovery.ts",
     "cloudflare.config.ts",
     ".cloudflare/types"
   ]
