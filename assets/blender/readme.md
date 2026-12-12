@@ -57,6 +57,10 @@ cache revision in the corresponding loader:
 Runtime models use meters and game Y-up; Blender recipes convert from Z-up during glTF export.
 Keep the vehicle and street-prop mesh names expected by `model-assets.ts`: separate wheels,
 glass, trim, lamps, and bodies allow recoloring and animation while sharing geometry.
+The vehicle recipe bakes contact shading into vertex colors on the paint, brightwork and
+street furniture. It uses the same attribute for the foliage and enamel food signs.
+Keep the active color layer on export. Run `pnpm test test/client/model-assets.test.ts` to
+check that Three.js can load each named mesh and its shading data.
 Landmark placement and collision footprints belong to [`city.ts`](../../src/shared/city.ts).
 Merge landmark geometry by material to keep draw calls low.
 

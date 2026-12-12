@@ -1,6 +1,7 @@
 import { useFrame } from "@react-three/fiber";
-import { useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { makeTyreSmoke } from "./textures";
 import { drivingTelemetry } from "./driving-state";
 
 const EXHAUST_POSITIONS = [-0.7, 0.7] as const;
@@ -22,18 +23,18 @@ export function BoostFlames() {
   });
 
   return (
-    <group ref={flames} visible={false}>
+    <group ref={flames} position={[0, -0.555, -2.76]} visible={false}>
       {EXHAUST_POSITIONS.map((x) => (
-        <mesh key={x} position={[x, -0.28, -3.08]} rotation-x={-Math.PI / 2}>
-          <coneGeometry args={[0.18, 0.95, 8]} />
-          <meshStandardMaterial
-            color="#fff2a3"
-            emissive="#ff4d00"
-            emissiveIntensity={4}
-            transparent
-            opacity={0.9}
-          />
-        </mesh>
+        <group key={x} position-x={x}>
+          <mesh position-z={-0.69} rotation-x={-Math.PI / 2}>
+            <coneGeometry args={[0.165, 1.38, 12]} />
+            <meshBasicMaterial color="#ff5b00" transparent opacity={0.68} depthWrite={false} />
+          </mesh>
+          <mesh position-z={-0.415} rotation-x={-Math.PI / 2}>
+            <coneGeometry args={[0.112, 0.83, 12]} />
+            <meshBasicMaterial color={[6, 2.5, 0.47]} />
+          </mesh>
+        </group>
       ))}
     </group>
   );
@@ -94,7 +95,9 @@ export function RushTrails() {
 }
 
 export function DriftSmoke() {
-  const particles = useRef<Array<THREE.Mesh | null>>([]);
+  const particles = useRef<Array<THREE.Sprite | null>>([]);
+  const smoke = useMemo(() => makeTyreSmoke(), []);
+  useEffect(() => () => smoke.dispose(), [smoke]);
   useFrame(({ clock }) => {
     const active = drivingTelemetry.drifting;
 
@@ -107,25 +110,35 @@ export function DriftSmoke() {
 
       const phase = (clock.elapsedTime * 1.7 + i / particles.current.length) % 1;
       particle.visible = active;
-      particle.position.set(i % 2 === 0 ? -1.15 : 1.15, -0.18 + phase * 0.85, -1.7 - phase * 4.2);
-      const scale = 0.18 + phase * 0.92;
-      particle.scale.set(scale, scale * 0.7, scale);
+
+      if (!active) {
+        continue;
+      }
+
+      const side = i % 2 === 0 ? -1 : 1;
+      particle.position.set(
+        side * (1.14 + phase * 0.82),
+        -0.56 + phase * 0.75,
+        -1.57 - phase * 4.3,
+      );
+      particle.scale.setScalar(0.94 + phase * 2.25);
+      particle.material.opacity = 0.85 * (1 - phase);
+      particle.material.rotation = side * phase * 1.7 + i;
     }
   });
 
   return (
     <group>
-      {Array.from({ length: 10 }, (_, i) => (
-        <mesh
+      {Array.from({ length: 16 }, (_, i) => (
+        <sprite
           key={i}
           ref={(mesh) => {
             particles.current[i] = mesh;
           }}
           visible={false}
         >
-          <icosahedronGeometry args={[0.55, 1]} />
-          <meshBasicMaterial color="#dff7ff" transparent opacity={0.26} depthWrite={false} />
-        </mesh>
+          <spriteMaterial map={smoke} transparent depthWrite={false} />
+        </sprite>
       ))}
     </group>
   );

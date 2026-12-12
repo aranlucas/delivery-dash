@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import {
   BLOCK_SIZE,
@@ -13,6 +13,7 @@ import {
   type Pos2,
 } from "../../../shared/city";
 import { mulberry32 } from "../../../shared/rng";
+import { makeFestivalBanner } from "../textures";
 import { useStreetPropAssets } from "../model-assets";
 import { PROP_DRAW_DISTANCE, TREE_DRAW_DISTANCE, useInstances, type Instance } from "./instances";
 
@@ -43,6 +44,16 @@ export function PalmTrees({ city, seed }: PalmTreesProps) {
       if (i % 2 === 0) {
         spots.push([WORLD_HALF - ROAD_WIDTH - 2.2, blockCenter(i)]);
       }
+
+      for (let j = 0; j < GRID_SIZE; j++) {
+        if (i >= 4 && j <= 15 && i <= GRID_SIZE - 3 && j >= 2) {
+          continue;
+        }
+
+        const corner = BLOCK_SIZE / 2 - 2.1;
+        const side = (i + j) % 2 === 0 ? 1 : -1;
+        spots.push([blockCenter(i) + corner * side, blockCenter(j) - (corner - 1.8) * side]);
+      }
     }
 
     for (const [x, z] of spots) {
@@ -50,19 +61,21 @@ export function PalmTrees({ city, seed }: PalmTreesProps) {
         continue;
       }
 
-      const h = 6.6 + rng() * 2.3;
+      const h = 8.2 + rng() * 4.7;
       trunks.push({
         pos: [x, h / 2, z],
         scale: [1.35, h / 7, 1.35],
         rotY: rng(),
       });
 
-      for (let f = 0; f < 7; f++) {
-        const yaw = (f / 7) * Math.PI * 2 + rng() * 0.2;
+      for (let f = 0; f < 15; f++) {
+        const yaw = (f / 15) * Math.PI * 2 + rng() * 0.2;
         fronds.push({
-          pos: [x, h + 0.5, z],
+          pos: [x, h, z],
           scale: [0.88 + rng() * 0.2, 0.85 + rng() * 0.15, 0.9 + rng() * 0.16],
           rotY: yaw,
+          rotX: [-0.56, -0.12, 0.24][f % 3],
+          color: ["#bfd444", "#689524", "#397429"][f % 3],
         });
       }
     }
@@ -83,19 +96,14 @@ export function PalmTrees({ city, seed }: PalmTreesProps) {
         args={[palmTrunk, undefined, trunkInstances.length]}
         castShadow
       >
-        <meshStandardMaterial color="#8e542d" roughness={0.96} />
+        <meshStandardMaterial vertexColors color="#8e542d" roughness={0.96} />
       </instancedMesh>
       <instancedMesh
         ref={frondMesh}
         args={[palmFrond, undefined, frondInstances.length]}
         castShadow
       >
-        <meshStandardMaterial
-          color="#27a653"
-          roughness={0.88}
-          flatShading
-          side={THREE.DoubleSide}
-        />
+        <meshStandardMaterial vertexColors roughness={0.88} flatShading side={THREE.DoubleSide} />
       </instancedMesh>
     </>
   );
@@ -107,6 +115,8 @@ interface GreeneryProps {
 }
 
 export function Greenery({ city, seed }: GreeneryProps) {
+  const { treeWood, treeLeaves } = useStreetPropAssets();
+
   const { trunks: trunkInstances, canopies: canopyInstances } = useMemo(() => {
     const rng = mulberry32(seed ^ 0x7ee5);
     const trunks: Instance[] = [];
@@ -117,9 +127,11 @@ export function Greenery({ city, seed }: GreeneryProps) {
         return;
       }
 
-      const h = 2.6 + rng() * 2.2;
-      trunks.push({ pos: [x, h / 2, z], scale: [0.35, h, 0.35] });
-      canopies.push({ pos: [x, h + 1.1, z], scale: 1.7 + rng() * 1.3 });
+      const h = 3.3 + rng() * 2.1;
+      const width = h * (0.71 + rng() * 0.42);
+      const instance: Instance = { pos: [x, 0.2, z], scale: [width, h, width], rotY: x + z };
+      trunks.push(instance);
+      canopies.push({ ...instance, color: h > 4 ? "#7db536" : "#4d9a46" });
     };
 
     for (const [px, pz] of city.parks) {
@@ -150,21 +162,15 @@ export function Greenery({ city, seed }: GreeneryProps) {
 
   return (
     <>
-      <instancedMesh
-        ref={trunkMesh}
-        args={[undefined, undefined, trunkInstances.length]}
-        castShadow
-      >
-        <cylinderGeometry args={[0.5, 0.65, 1, 6]} />
+      <instancedMesh ref={trunkMesh} args={[treeWood, undefined, trunkInstances.length]} castShadow>
         <meshStandardMaterial color="#5d4630" roughness={1} />
       </instancedMesh>
       <instancedMesh
         ref={canopyMesh}
-        args={[undefined, undefined, canopyInstances.length]}
+        args={[treeLeaves, undefined, canopyInstances.length]}
         castShadow
       >
-        <icosahedronGeometry args={[1, 1]} />
-        <meshStandardMaterial color="#3f7443" roughness={0.95} flatShading />
+        <meshStandardMaterial vertexColors roughness={0.9} />
       </instancedMesh>
     </>
   );
@@ -177,15 +183,28 @@ interface StreetLightsProps {
 export function StreetLights({ city }: StreetLightsProps) {
   const { streetlightPole: poleGeometry, streetlightLens: lensGeometry } = useStreetPropAssets();
 
-  const { poles: poleInstances, heads: headInstances } = useMemo(() => {
+  const banner = useMemo(() => makeFestivalBanner(), []);
+  useEffect(() => () => banner.dispose(), [banner]);
+  const banners = useRef<THREE.InstancedMesh>(null);
+
+  const {
+    poles: poleInstances,
+    heads: headInstances,
+    flags: bannerInstances,
+  } = useMemo(() => {
+    const flags: Instance[] = [];
     const poles: Instance[] = [];
     const heads: Instance[] = [];
 
     const put = (x: number, z: number, yaw: number) => {
-      if (nearExpressway(city, x, z, 1)) {
+      if (zoneAt(x, z, 2) || nearExpressway(city, x, z, 1)) {
         return;
       }
 
+      flags.push({
+        pos: [x + Math.sin(yaw) * 0.66, 4, z + Math.cos(yaw) * 0.66],
+        rotY: yaw - Math.PI / 2,
+      });
       poles.push({ pos: [x, 0, z], rotY: yaw });
       heads.push({ pos: [x, 0, z], rotY: yaw });
     };
@@ -201,17 +220,28 @@ export function StreetLights({ city }: StreetLightsProps) {
       }
     }
 
-    return { poles, heads };
+    return { poles, heads, flags };
   }, [city]);
 
   const poleMesh = useRef<THREE.InstancedMesh>(null);
   const headMesh = useRef<THREE.InstancedMesh>(null);
 
+  useInstances(banners, bannerInstances, 235);
   useInstances(poleMesh, poleInstances, PROP_DRAW_DISTANCE);
   useInstances(headMesh, headInstances, PROP_DRAW_DISTANCE);
 
   return (
     <>
+      <instancedMesh ref={banners} args={[undefined, undefined, bannerInstances.length]}>
+        <planeGeometry args={[1.08, 2.3]} />
+        <meshStandardMaterial
+          map={banner}
+          side={THREE.DoubleSide}
+          emissiveMap={banner}
+          emissive="#fff0cf"
+          emissiveIntensity={0.34}
+        />
+      </instancedMesh>
       <instancedMesh
         ref={poleMesh}
         args={[poleGeometry, undefined, poleInstances.length]}
@@ -261,11 +291,20 @@ export function TrafficSignals() {
           const pz = z + sz * edge;
 
           poles.push({ pos: [px, 2.7, pz], scale: [0.18, 5.4, 0.18] });
-          heads.push({ pos: [px, LAMP_Y.amber, pz], scale: [0.62, 1.7, 0.62] });
+          const yaw = Math.atan2(-sx, -sz);
+          heads.push({ pos: [px, LAMP_Y.amber, pz], rotY: yaw, scale: [0.72, 1.82, 0.56] });
 
           // Lenses sit proud of the housing, on the face turned toward the junction.
-          const lx = px - sx * 0.36;
-          const lz = pz - sz * 0.36;
+          const lx = px - sx * 0.22;
+          const lz = pz - sz * 0.22;
+
+          for (const height of Object.values(LAMP_Y)) {
+            heads.push({
+              pos: [lx, height + 0.25, lz],
+              rotY: yaw,
+              scale: [0.68, 0.065, 0.64],
+            });
+          }
 
           (goes ? green : red).push({
             pos: [lx, goes ? LAMP_Y.green : LAMP_Y.red, lz],
@@ -399,17 +438,17 @@ export function StreetFurniture({ city, seed }: StreetFurnitureProps) {
         args={[hydrantGeometry, undefined, hydrantInstances.length]}
         castShadow
       >
-        <meshStandardMaterial color="#d43a2a" roughness={0.7} />
+        <meshStandardMaterial vertexColors color="#d43a2a" roughness={0.7} />
       </instancedMesh>
       <instancedMesh ref={binMesh} args={[binGeometry, undefined, binInstances.length]} castShadow>
-        <meshStandardMaterial color="#2f3a34" roughness={0.9} />
+        <meshStandardMaterial vertexColors color="#2f3a34" roughness={0.9} />
       </instancedMesh>
       <instancedMesh
         ref={benchMesh}
         args={[benchGeometry, undefined, benchInstances.length]}
         castShadow
       >
-        <meshStandardMaterial color="#8a5a33" roughness={0.95} />
+        <meshStandardMaterial vertexColors color="#8a5a33" roughness={0.95} />
       </instancedMesh>
     </>
   );
@@ -419,6 +458,22 @@ interface RooftopsProps {
   city: CityData;
   seed: number;
 }
+
+const tankProfile = [
+  [0, -0.5],
+  [0.5, -0.5],
+  [0.5, -0.39],
+  [0.56, -0.39],
+  [0.56, -0.33],
+  [0.5, -0.33],
+  [0.5, 0.24],
+  [0.56, 0.24],
+  [0.56, 0.3],
+  [0.5, 0.3],
+  [0.5, 0.36],
+  [0.64, 0.36],
+  [0, 0.58],
+].map(([radius, height]) => new THREE.Vector2(radius, height));
 
 /** Plant rooms, water tanks and masts break up the flat tops of the taller blocks. */
 export function Rooftops({ city, seed }: RooftopsProps) {
@@ -482,7 +537,7 @@ export function Rooftops({ city, seed }: RooftopsProps) {
         args={[undefined, undefined, Math.max(1, tankInstances.length)]}
         castShadow
       >
-        <cylinderGeometry args={[0.5, 0.5, 1, 10]} />
+        <latheGeometry args={[tankProfile, 10]} />
         <meshStandardMaterial color="#7d5a3c" roughness={0.95} />
       </instancedMesh>
       <instancedMesh

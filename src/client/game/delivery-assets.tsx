@@ -4,7 +4,7 @@ import { JUMP_GATES, type City } from "../../shared/city";
 import { storefrontModel, storefrontYaw, type DeliveryModel } from "../../shared/delivery-assets";
 import { GltfInstances, type StaticInstance } from "./static-instances";
 
-const assetUrl = (name: DeliveryModel) => `/models/delivery/${name}.glb?v=delivery-2`;
+const assetUrl = (name: DeliveryModel) => `/models/delivery/${name}.glb?v=delivery-3`;
 
 interface BatchProps {
   model: DeliveryModel;

@@ -6,7 +6,7 @@ import { GltfInstances, StaticInstances, type StaticInstance } from "./static-in
 
 type WorldModel = "market" | "harbor" | "plaza";
 
-const assetUrl = (name: WorldModel) => `/models/world/${name}.glb?v=world-4`;
+const assetUrl = (name: WorldModel) => `/models/world/${name}.glb?v=world-5`;
 
 interface RelativePlacement {
   model: WorldModel;

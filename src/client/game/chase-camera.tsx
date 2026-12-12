@@ -98,9 +98,9 @@ export function ChaseCamera({ grid, ramps }: ChaseCameraProps) {
     const yawLag = 1 - Math.exp(-d * (4.2 + speedRatio * 1.8));
     cameraYaw.current += shortestAngle(cameraYaw.current, ownPose.yaw) * yawLag;
 
-    const distance = 9.4 + speedRatio * 1.4;
+    const distance = 8.15 + speedRatio * 0.88;
     // Airborne the camera hangs back and higher so the landing stays in frame.
-    const height = ownPose.y + 3.85 + speedRatio * 0.75 + (drivingTelemetry.airborne ? 1.4 : 0);
+    const height = ownPose.y + 3.15 + speedRatio * 0.75 + (drivingTelemetry.airborne ? 1.4 : 0);
     desired.set(
       ownPose.x - Math.sin(cameraYaw.current) * distance,
       height,
@@ -145,7 +145,7 @@ export function ChaseCamera({ grid, ramps }: ChaseCameraProps) {
     if (recovered) {
       camera.position.copy(desired);
     } else {
-      camera.position.lerp(desired, 1 - Math.exp(-d * (6.5 + speedRatio * 2.5)));
+      camera.position.lerp(desired, 1 - Math.exp(-d * (7.5 + speedRatio * 7.5)));
     }
 
     // A close camera aims at the body; looking far up the road would crop the rear of the car.

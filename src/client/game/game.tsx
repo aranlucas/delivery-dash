@@ -1,10 +1,11 @@
-import { Canvas, useFrame } from "@react-three/fiber";
-import { Sky } from "@react-three/drei";
-import { Suspense, useMemo, useRef } from "react";
+import { Environment } from "@react-three/drei";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { City as CityData, Order } from "../../shared/city";
 import { getObjective } from "../../shared/game-modes";
 import { useGameStore, ownPlayer } from "../store";
+import { CityLighting } from "./lighting";
 import { City } from "./city";
 import { OwnCar } from "./car";
 import { RemoteCar } from "./remote-car";
@@ -13,6 +14,7 @@ import { ChaseCamera } from "./chase-camera";
 import { CityViewCamera } from "./city-view-camera";
 import { ownPose } from "./driving-state";
 import { updateTraffic } from "./traffic";
+import { makeHarborSky } from "./textures";
 import { PerfProbe } from "../ui/perf-overlay";
 
 interface GameProps {
@@ -26,7 +28,7 @@ export function Game({ seed, city, orders }: GameProps) {
     <Canvas
       shadows="percentage"
       camera={{ position: [0, 5.4, -10], fov: 62, near: 0.35, far: 6000 }}
-      dpr={[1, 1.25]}
+      dpr={[1, 1.5]}
     >
       <Scene seed={seed} city={city} orders={orders} />
     </Canvas>
@@ -35,10 +37,11 @@ export function Game({ seed, city, orders }: GameProps) {
 
 interface SunProps {
   inspecting: boolean;
+  shadows: boolean;
 }
 
 /** The city outgrew a single static shadow frustum, so the sun rides along with the player. */
-function Sun({ inspecting }: SunProps) {
+function Sun({ inspecting, shadows }: SunProps) {
   const light = useRef<THREE.DirectionalLight>(null);
   const target = useMemo(() => new THREE.Object3D(), []);
   useFrame(({ controls }) => {
@@ -52,7 +55,7 @@ function Sun({ inspecting }: SunProps) {
 
     target.position.set(x, 0, z);
     target.updateMatrixWorld();
-    light.current?.position.set(x + 72, 128, z - 60);
+    light.current?.position.set(x + 94, 104, z - 67);
   });
 
   return (
@@ -62,11 +65,12 @@ function Sun({ inspecting }: SunProps) {
         ref={light}
         target={target}
         position={[100, 128, -75]}
-        intensity={2.25}
-        color="#ffdfad"
-        castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-bias={-0.0004}
+        intensity={3.65}
+        color="#ffe3be"
+        castShadow={shadows}
+        shadow-mapSize={[2048, 2048]}
+        shadow-radius={2.4}
+        shadow-bias={-0.00026}
         shadow-normalBias={0.12}
         shadow-camera-left={-115}
         shadow-camera-right={115}
@@ -84,6 +88,21 @@ interface SceneProps {
   orders: Order[];
 }
 
+// Software WebGL can expose float buffers yet take seconds to render the shadow
+// map and post effects. Keep the baked shading and all models on those devices.
+function isSoftwareRenderer(renderer: THREE.WebGLRenderer) {
+  const context = renderer.getContext();
+  const info = context.getExtension("WEBGL_debug_renderer_info");
+
+  if (!info) {
+    return false;
+  }
+
+  const name = String(context.getParameter(info.UNMASKED_RENDERER_WEBGL));
+
+  return /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(name);
+}
+
 function Scene({ seed, city, orders }: SceneProps) {
   // Traffic must advance before default-priority collision and fleet callbacks.
   useFrame(({ clock }) => updateTraffic(city, clock.elapsedTime), -1);
@@ -95,6 +114,10 @@ function Scene({ seed, city, orders }: SceneProps) {
   const cameraMode = useGameStore((s) => s.cameraMode);
   const inspecting = cameraMode === "city" && phase === "racing";
   const self = ownPlayer({ players, selfId });
+  const renderer = useThree((state) => state.gl);
+  const software = useMemo(() => isSoftwareRenderer(renderer), [renderer]);
+  const sky = useMemo(() => makeHarborSky(), []);
+  useEffect(() => () => sky.dispose(), [sky]);
 
   if (!self) {
     return null;
@@ -104,18 +127,11 @@ function Scene({ seed, city, orders }: SceneProps) {
 
   return (
     <Suspense fallback={null}>
-      <Sky
-        distance={inspecting ? 20000 : 3000}
-        sunPosition={[100, 22, -70]}
-        turbidity={4.5}
-        rayleigh={1.6}
-        mieCoefficient={0.012}
-        mieDirectionalG={0.85}
-      />
-      <fog attach="fog" args={["#aac9cf", inspecting ? 4500 : 380, inspecting ? 5800 : 1250]} />
-      <hemisphereLight intensity={1.15} color="#c9efff" groundColor="#d6a57e" />
-      <Sun inspecting={inspecting} />
-      <City city={city} seed={seed} />
+      <Environment map={sky} background={software ? "only" : true} environmentIntensity={0.32} />
+      <fog attach="fog" args={["#b6e1f6", inspecting ? 4500 : 82, inspecting ? 5800 : 510]} />
+      <hemisphereLight intensity={1.32} color="#fff6ee" groundColor="#ffc99a" />
+      <Sun inspecting={inspecting} shadows={!software} />
+      <City city={city} seed={seed} software={software} />
       <OwnCar
         spawn={city.spawns[self.spawnIndex].pos}
         spawnYaw={city.spawns[self.spawnIndex].yaw}
@@ -156,6 +172,7 @@ function Scene({ seed, city, orders }: SceneProps) {
       ) : (
         <ChaseCamera grid={city.collisionGrid} ramps={city.ramps} />
       )}
+      {!software && <CityLighting />}
       <PerfProbe />
     </Suspense>
   );

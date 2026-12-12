@@ -15,13 +15,14 @@ import {
 import {
   FACADE_STYLES,
   FACADE_TILE_X,
-  FACADE_TILE_Y,
+  storeys,
   makeAsphaltTexture,
   makeConcreteTexture,
   makeFacade,
   makeGrassTexture,
   makePavingTexture,
 } from "../textures";
+import { Shopfronts } from "./shopfronts";
 import { PROP_DRAW_DISTANCE, boxInstance, useInstances, type Instance } from "./instances";
 
 const matrix = new THREE.Matrix4();
@@ -33,6 +34,7 @@ const quaternion = new THREE.Quaternion();
 const scale = new THREE.Vector3();
 
 const tint = new THREE.Color();
+const white = new THREE.Color("white");
 
 /**
  * Facades tile per storey instead of stretching over the whole box: a per-instance size attribute
@@ -43,8 +45,8 @@ function facadeMaterial(map: THREE.Texture, emissiveMap: THREE.Texture) {
   const material = new THREE.MeshStandardMaterial({
     map,
     emissiveMap,
-    emissive: new THREE.Color("#ffb65e"),
-    emissiveIntensity: 0.3,
+    emissive: new THREE.Color("#eff9ff"),
+    emissiveIntensity: 0.32,
     roughness: 0.82,
   });
 
@@ -91,14 +93,18 @@ function BuildingDistrict({ buildings, style }: BuildingDistrictProps) {
       "facadeSize",
       new THREE.InstancedBufferAttribute(
         new Float32Array(
-          buildings.flatMap((b) => [b.w / FACADE_TILE_X, b.h / FACADE_TILE_Y, b.d / FACADE_TILE_X]),
+          buildings.flatMap((b) => [
+            b.w / FACADE_TILE_X,
+            storeys(b.h, style.rows) / style.rows,
+            b.d / FACADE_TILE_X,
+          ]),
         ),
         3,
       ),
     );
 
     return outline;
-  }, [buildings]);
+  }, [buildings, style.rows]);
 
   useEffect(
     () => () => {
@@ -126,7 +132,7 @@ function BuildingDistrict({ buildings, style }: BuildingDistrictProps) {
           scale.set(b.w, b.h, b.d),
         ),
       );
-      instanced.setColorAt(i, tint.set(b.color).multiplyScalar(1.22));
+      instanced.setColorAt(i, tint.set(b.color).lerp(white, 0.08));
     }
 
     instanced.instanceMatrix.needsUpdate = true;
@@ -158,6 +164,7 @@ export function Buildings({ city }: BuildingsProps) {
 
   return (
     <>
+      <Shopfronts city={city} />
       {FACADE_STYLES.map((style, index) => (
         <BuildingDistrict key={style.seed} buildings={districts[index]} style={style} />
       ))}
@@ -235,7 +242,7 @@ export function Blocks({ city }: BlocksProps) {
         args={[slabGeometry, undefined, slabInstances.length]}
         receiveShadow
       >
-        <meshStandardMaterial color="#ffd36e" roughness={0.86} />
+        <meshStandardMaterial color="#c3ae91" roughness={0.86} />
       </instancedMesh>
       <instancedMesh
         ref={parkMesh}
@@ -273,6 +280,28 @@ export function RoadMarkings({ city }: RoadMarkingsProps) {
 
         if (!zoneAt(d + 1.5, c)) {
           items.push({ pos: [d + 1.5, 0.03, c], scale: [3, 1, 0.35] });
+        }
+      }
+    }
+
+    // Shoulder lines stop short of each crosswalk.
+    const edge = ROAD_WIDTH / 2 - 2.5;
+
+    for (let i = 0; i < GRID_SIZE; i++) {
+      for (let j = 0; j < GRID_SIZE; j++) {
+        const center = blockCenter(j);
+        const road = roadCenter(i);
+
+        for (const side of [-1, 1]) {
+          const line = road + side * edge;
+
+          if (!zoneAt(line, center)) {
+            items.push({ pos: [line, 0.027, center], scale: [0.125, 1, BLOCK_SIZE - 4] });
+          }
+
+          if (!zoneAt(center, line)) {
+            items.push({ pos: [center, 0.027, line], scale: [BLOCK_SIZE - 4, 1, 0.125] });
+          }
         }
       }
     }
@@ -364,7 +393,7 @@ export function ArcadeCurbs() {
     <>
       <instancedMesh ref={yellowMesh} args={[undefined, undefined, yellowInstances.length]}>
         <boxGeometry />
-        <meshStandardMaterial color="#ffd400" roughness={0.72} />
+        <meshStandardMaterial color="#ffb600" roughness={0.72} />
       </instancedMesh>
       <instancedMesh ref={blackMesh} args={[undefined, undefined, blackInstances.length]}>
         <boxGeometry />

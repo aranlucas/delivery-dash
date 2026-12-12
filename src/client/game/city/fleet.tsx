@@ -59,26 +59,22 @@ function useCarFleet(kind: CarKind, colors: string[]): CarFleet {
   useEffect(
     () => () => {
       parts.painted.dispose();
+      parts.hubs.dispose();
       parts.glass.dispose();
       parts.trim.dispose();
       parts.headlights.dispose();
       parts.taillights.dispose();
-      parts.topper.dispose();
     },
     [parts],
   );
 
   const painted = useRef<THREE.InstancedMesh>(null);
+  const hubs = useRef<THREE.InstancedMesh>(null);
   const glass = useRef<THREE.InstancedMesh>(null);
   const trim = useRef<THREE.InstancedMesh>(null);
   const heads = useRef<THREE.InstancedMesh>(null);
   const tails = useRef<THREE.InstancedMesh>(null);
-  const toppers = useRef<THREE.InstancedMesh>(null);
-
-  const fleet = useMemo(
-    () => [painted, glass, trim, heads, tails, ...(kind === "taxi" ? [toppers] : [])] as const,
-    [kind],
-  );
+  const fleet = useMemo(() => [painted, glass, trim, hubs, heads, tails] as const, []);
 
   const paint = useCallback((index: number, color: string) => {
     painted.current?.setColorAt(index, tint.set(color));
@@ -125,7 +121,10 @@ function useCarFleet(kind: CarKind, colors: string[]): CarFleet {
           castShadow
           frustumCulled={false}
         >
-          <meshStandardMaterial roughness={0.34} metalness={0.32} />
+          <meshStandardMaterial vertexColors roughness={0.34} metalness={0.32} />
+        </instancedMesh>
+        <instancedMesh ref={hubs} args={[parts.hubs, undefined, count]} frustumCulled={false}>
+          <meshStandardMaterial color="#becad1" roughness={0.3} metalness={0.58} />
         </instancedMesh>
         <instancedMesh ref={glass} args={[parts.glass, undefined, count]} frustumCulled={false}>
           <meshStandardMaterial color="#162d3d" roughness={0.08} metalness={0.5} />
@@ -152,19 +151,9 @@ function useCarFleet(kind: CarKind, colors: string[]): CarFleet {
         >
           <meshStandardMaterial color="#8a1a12" emissive="#ff2b1e" emissiveIntensity={1.3} />
         </instancedMesh>
-        {kind === "taxi" ? (
-          <instancedMesh
-            ref={toppers}
-            args={[parts.topper, undefined, count]}
-            castShadow
-            frustumCulled={false}
-          >
-            <meshStandardMaterial color="#f59e0b" emissive="#7c2d12" emissiveIntensity={0.25} />
-          </instancedMesh>
-        ) : null}
       </>
     ),
-    [count, kind, parts],
+    [count, parts],
   );
 
   return useMemo(() => ({ write, paint, flush, meshes }), [flush, meshes, paint, write]);
