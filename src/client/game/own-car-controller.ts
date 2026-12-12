@@ -22,6 +22,8 @@ import {
 } from "./arcade-rewards";
 import {
   type CarPose,
+  RECOVERY_SECONDS,
+  advanceDrivingTimers,
   resetTelemetry,
   drivingRequests,
   drivingTelemetry,
@@ -439,10 +441,7 @@ export function useOwnCarController({
     }
 
     const { velocity, forwardVector, rightVector } = vectors.current;
-    const d = Math.min(dt, 0.05);
-    drivingTelemetry.padPulse = Math.max(0, drivingTelemetry.padPulse - d);
-    drivingTelemetry.recoverySeconds = Math.max(0, drivingTelemetry.recoverySeconds - d);
-    drivingTelemetry.impactPulse = Math.max(0, drivingTelemetry.impactPulse - d * 2.8);
+    const d = advanceDrivingTimers(dt);
     rewardCalloutHold.current = Math.max(0, rewardCalloutHold.current - d);
     rush.current.remaining = Math.max(0, rush.current.remaining - d);
 
@@ -458,7 +457,7 @@ export function useOwnCarController({
           findCarRecovery(city, ownPose, { x: spawnX, z: spawnZ, yaw: spawnYaw }, trafficCars),
           false,
         );
-        drivingTelemetry.recoverySeconds = 1.6;
+        drivingTelemetry.recoverySeconds = RECOVERY_SECONDS;
       }
     }
 
