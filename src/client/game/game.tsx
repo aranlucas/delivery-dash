@@ -127,11 +127,11 @@ function Scene({ seed, city, orders }: SceneProps) {
 
   return (
     <Suspense fallback={null}>
-      <Environment map={sky} background environmentIntensity={0.32} />
+      <Environment map={sky} background={software ? "only" : true} environmentIntensity={0.32} />
       <fog attach="fog" args={["#b6e1f6", inspecting ? 4500 : 82, inspecting ? 5800 : 510]} />
       <hemisphereLight intensity={1.32} color="#fff6ee" groundColor="#ffc99a" />
       <Sun inspecting={inspecting} shadows={!software} />
-      <City city={city} seed={seed} />
+      <City city={city} seed={seed} software={software} />
       <OwnCar
         spawn={city.spawns[self.spawnIndex].pos}
         spawnYaw={city.spawns[self.spawnIndex].yaw}

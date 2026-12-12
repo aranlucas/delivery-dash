@@ -1,4 +1,6 @@
-import { useEffect, useMemo } from "react";
+import { useFrame } from "@react-three/fiber";
+import { useEffect, useMemo, useRef } from "react";
+import type { Group } from "three";
 import { WORLD_HALF, type City as CityData } from "../../shared/city";
 import { DeliveryAssets } from "./delivery-assets";
 import { LandmarkCity } from "./landmark-city";
@@ -27,11 +29,21 @@ import {
 interface CityProps {
   city: CityData;
   seed: number;
+  software: boolean;
 }
 
-export function City({ city, seed }: CityProps) {
+export function City({ city, seed, software }: CityProps) {
   const asphalt = useMemo(() => makeAsphaltTexture(), []);
   useEffect(() => () => asphalt.dispose(), [asphalt]);
+  const streetDetails = useRef<Group>(null);
+
+  useFrame(({ camera }) => {
+    // At island scale even a parked car spans only a couple of pixels. Avoid
+    // rasterizing every street's props on the CPU until the camera zooms in.
+    if (streetDetails.current) {
+      streetDetails.current.visible = !software || camera.position.y < 600;
+    }
+  });
 
   return (
     <group>
@@ -48,12 +60,14 @@ export function City({ city, seed }: CityProps) {
       <Ramps city={city} />
       <Expressway city={city} />
       <BoostPads city={city} />
-      <FleetCars city={city} />
-      <TrafficSignals />
-      <StreetFurniture city={city} seed={seed} />
-      <Greenery city={city} seed={seed} />
-      <PalmTrees city={city} seed={seed} />
-      <StreetLights city={city} />
+      <group ref={streetDetails}>
+        <FleetCars city={city} />
+        <TrafficSignals />
+        <StreetFurniture city={city} seed={seed} />
+        <Greenery city={city} seed={seed} />
+        <PalmTrees city={city} seed={seed} />
+        <StreetLights city={city} />
+      </group>
       <LandmarkCity />
       <DeliveryAssets city={city} />
       <Places city={city} />
