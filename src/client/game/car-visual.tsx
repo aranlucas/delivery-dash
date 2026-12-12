@@ -41,15 +41,18 @@ export const CarVisual = ({
         topperEmissiveIntensity={own ? 0.45 : 0.2}
       />
       {lod === "full" && carrying ? (
-        <RoundedBox
-          castShadow
-          position={[0, 0.72, -1.72]}
-          args={[1.35, 0.62, 0.85]}
-          radius={0.12}
-          smoothness={3}
-        >
-          <meshStandardMaterial color="#f6b73c" roughness={0.8} />
-        </RoundedBox>
+        <group position={[0, 0.56, -1.97]}>
+          <RoundedBox castShadow args={[1.35, 0.62, 0.85]} radius={0.055} smoothness={1}>
+            <meshStandardMaterial color="#f6b73c" roughness={0.8} />
+          </RoundedBox>
+          <RoundedBox args={[0.2, 0.64, 0.87]} radius={0.04} smoothness={1}>
+            <meshStandardMaterial color="#fff0ba" roughness={0.55} />
+          </RoundedBox>
+          <mesh position={[-0.35, 0.314, 0.04]} rotation-x={-Math.PI / 2}>
+            <planeGeometry args={[0.38, 0.25]} />
+            <meshStandardMaterial color="#fffbea" />
+          </mesh>
+        </group>
       ) : null}
       {own ? (
         <>

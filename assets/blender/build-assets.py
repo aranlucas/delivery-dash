@@ -693,12 +693,74 @@ def build_vehicle(kind, spec, mats, display_x):
                             mats["trim"],
                         )
                     )
-    trim = join(f"{kind}_trim", trim_parts, mats["trim"])
+    # The same silhouette details also go into the instanced traffic mesh.
+    silhouette = []
+    def detail(name, center, size):
+        silhouette.append(cube(name, center, size, collection, mats["trim"]))
+
+    for layout, sign in [(front, 1), (back, -1)]:
+        for side in (-1, 1):
+            detail("lamp surround", (side * layout["lamp_x"], spec["sill"] + layout["lamp_y"],
+                   layout["z"] + sign * .015), (layout["lamp_width"] + .09, layout["lamp_height"] + .08, .08))
+    deck = spec["sill"] + profile_top(spec, .08)
+    rear_z = back["z"]
+    peak = spec["sill"] + max(station[3] for station in spec["cabin"])
+    if kind == "sports":
+        for side in (-1, 1):
+            detail("wing strut", (side * .75, deck + .16, rear_z + .38), (.09, .4, .24))
+            detail("end plate", (side * 1.19, deck + .38, rear_z + .38), (.055, .2, .48))
+        detail("rear wing", (0, deck + .36, rear_z + .38), (2.38, .085, .42))
+    elif kind == "van":
+        detail("split doors", (0, .33, rear_z - .015), (.05, 1.3, .05))
+        for side in (-1, 1):
+            detail("roof rack", (side * .82, peak + .065, -.92), (.095, .12, 2.9))
+            for height in (.05, .72):
+                detail("hinge", (side * .96, height, rear_z - .02), (.18, .09, .07))
+    elif kind == "hatch":
+        detail("visor", (0, peak - .13, rear_z + .42), (1.87, .095, .53))
+        for side in (-1, 1):
+            detail("roof rail", (side * .79, peak + .04, -.58), (.09, .12, 1.35))
+    else:
+        detail("boot lip", (0, deck + .003, rear_z + .27), (1.96, .075, .15))
+    if kind == "taxi":
+        detail("sign plinth", (0, peak + .065, -.1), (1.3, .12, .77))
+        # Bold punched lettering on both sides, readable even in chase view.
+        for side in (-1, 1):
+            def letter(x, y, w, h, angle=0):
+                stroke = cube("taxi letter", (side*x, peak+.33+y, -.1+side*.365),
+                              (w, h, .025), collection, mats["trim"])
+                stroke.rotation_euler[1] = angle * side
+                trim_parts.append(stroke)
+            letter(-.37, .105, .22, .055)
+            letter(-.37, 0, .056, .25)
+            letter(-.166, 0, .053, .26, .28)
+            letter(-.094, 0, .053, .26, -.28)
+            letter(-.13, -.035, .14, .05)
+            for angle in (-.55, .55):
+                letter(.13, 0, .055, .29, angle)
+            letter(.35, 0, .065, .26)
+        for i in range(11):
+            trim_parts.append(cube("deck checker", ((i-5)*.17, deck+.023, rear_z+.46+.16*(i%2)),
+                                   (.17, .027, .16), collection, mats["trim"]))
+
+    fleet_parts = []
+    for part in silhouette:
+        copy = part.copy()
+        collection.objects.link(copy)
+        fleet_parts.append(copy)
+    trim = join(f"{kind}_trim", trim_parts + silhouette, mats["trim"])
 
     def lights(rear):
         layout = end_layout(spec, rear)
         direction = -1 if rear else 1
         output = []
+        lamp = mats["tail" if rear else "head"]
+        if rear and kind != "van":
+            output.append(cube("high stop light", (0, deck + .055, back["z"] + .19),
+                               (.57, .065, .105), collection, lamp, .012))
+        if not rear:
+            output.append(cube("rear registration", (0, spec["sill"] + back["bumper_y"], back["z"]-.065),
+                               (.46, .145, .035), collection, lamp, .01))
         for side in (-1, 1):
             output.append(
                 cube(
@@ -706,7 +768,7 @@ def build_vehicle(kind, spec, mats, display_x):
                     (
                         side * layout["lamp_x"],
                         spec["sill"] + layout["lamp_y"],
-                        layout["z"] - direction * 0.03,
+                        layout["z"] + direction * 0.067,
                     ),
                     (layout["lamp_width"], layout["lamp_height"], 0.1),
                     collection,
@@ -745,18 +807,16 @@ def build_vehicle(kind, spec, mats, display_x):
             )
         )
 
-    peak = spec["sill"] + max(station[3] for station in spec["cabin"])
     topper = cube(
         f"{kind}_topper",
-        (0, peak + 0.2, -0.1),
-        (1.1, 0.38, 0.72),
+        (0, peak + 0.32, -0.1),
+        (1.18, 0.48, 0.72),
         collection,
         mats["topper"],
         0.08,
     )
 
     # Coarse instancing LOD: same footprint as the full trim, without bevels or small details.
-    fleet_parts = []
     for rear, layout in ((False, front), (True, back)):
         direction = -1 if rear else 1
         fleet_parts.append(
@@ -817,6 +877,9 @@ def build_props(mats):
             cylinder("hydrant_body", (0, 0.61, 0), 0.25, 0.82, collection, mats["hydrant"], 10),
             sphere("hydrant_dome", (0, 1.02, 0), 0.25, collection, mats["hydrant"], 10, 5, (1, 0.72, 1)),
             cylinder("hydrant_stem", (0, 1.2, 0), 0.11, 0.25, collection, mats["hydrant"], 8),
+            cylinder("hydrant_collar", (0, .97, 0), .295, .075, collection, mats["hydrant"]),
+            cylinder("hydrant_cap", (0, .63, .26), .16, .19, collection, mats["hydrant"], 8, "z"),
+            cylinder("hydrant_nut", (0, .63, .38), .075, .07, collection, mats["hydrant"], 6, "z"),
             cylinder("hydrant_port_left", (-0.3, 0.76, 0), 0.12, 0.22, collection, mats["hydrant"], 8, "x"),
             cylinder("hydrant_port_right", (0.3, 0.76, 0), 0.12, 0.22, collection, mats["hydrant"], 8, "x"),
         ],
@@ -825,7 +888,13 @@ def build_props(mats):
     hydrant.parent = hydrant_root
 
     bin_root = root("prop_bin", -4.5)
-    bin_mesh = cylinder("prop_bin_mesh", (0, 0.5, 0), 0.5, 1.0, collection, mats["bin"], 10)
+    bin_mesh = join("prop_bin_mesh", [
+        cylinder("bin liner", (0, .48, 0), .47, .96, collection, mats["bin"]),
+        cylinder("bin rim", (0, .97, 0), .54, .09, collection, mats["bin"]),
+        cylinder("rain hood", (0, 1.24, 0), .54, .1, collection, mats["bin"]),
+        *[cube("hood support", (side*.4, 1.1, 0), (.09, .25, .21), collection, mats["bin"])
+          for side in (-1, 1)],
+    ], mats["bin"])
     bin_mesh.scale.x = 0.9
     bin_mesh.scale.y = 0.84
     bpy.context.view_layer.objects.active = bin_mesh
@@ -851,7 +920,10 @@ def build_props(mats):
     bench = join(
         "prop_bench_mesh",
         [
-            cube("bench_seat", (0, 0.72, 0), (2.8, 0.16, 0.68), collection, mats["wood"], 0.04),
+            *[cube("bench slat", (0, .72, z), (2.8, .16, .19), collection, mats["wood"], .018)
+              for z in (-.235, 0, .235)],
+            *[cube("armrest", (x, 1.02, 0), (.13, .1, .66), collection, mats["wood"], .02)
+              for x in (-1.28, 1.28)],
             bench_back,
             cube("bench_leg_left", (-0.92, 0.34, 0), (0.18, 0.68, 0.48), collection, mats["wood"], 0.035),
             cube("bench_leg_right", (0.92, 0.34, 0), (0.18, 0.68, 0.48), collection, mats["wood"], 0.035),
@@ -865,6 +937,9 @@ def build_props(mats):
         "prop_streetlight_pole",
         [
             cylinder("streetlight_pole", (0, 3, 0), 0.09, 6.0, collection, mats["metal"], 8),
+            cylinder("pedestal", (0, .36, 0), .18, .72, collection, mats["metal"], 8),
+            cylinder("base", (0, .08, 0), .29, .16, collection, mats["metal"], 8),
+            cylinder("collar", (0, 5.88, 0), .14, .36, collection, mats["metal"], 8),
             cylinder("streetlight_arm", (0, 6, 0.48), 0.075, 1.05, collection, mats["metal"], 8, "z"),
             cube("streetlight_housing", (0, 5.92, 0.96), (0.7, 0.24, 0.46), collection, mats["metal"], 0.06),
         ],
@@ -881,24 +956,30 @@ def build_props(mats):
     parent_all(light_root, [pole, lens])
 
     palm_root = root("prop_palm", 10.5)
-    trunk = cylinder("prop_palm_trunk", (0, 3.5, 0), 0.25, 7.0, collection, mats["trunk"], 7)
+    trunk = join("prop_palm_trunk", [
+        cylinder("stem", (0, 3.5, 0), .24, 7, collection, mats["trunk"], 7),
+        *[cylinder("growth ring", (0, .4+i*.85, 0), .33-i*.009, .16, collection, mats["trunk"], 7)
+          for i in range(8)],
+        sphere("crown", (0, 7, 0), .4, collection, mats["trunk"], 7, 4, (1, 1.45, 1)),
+    ], mats["trunk"])
     vertices = []
     faces = []
     segments = 5
     for step in range(segments + 1):
         progress = step / segments
         width = math.sin(progress * math.pi) * 0.48 + (1.0 - progress) * 0.05
-        drop = progress * progress * 1.15
+        drop = progress * progress * 1.75 - progress * .88
         distance = progress * 3.5
         vertices.extend(
             [
                 game_to_blender((-width, -drop, distance)),
+                game_to_blender((0, -drop + width * .55, distance)),
                 game_to_blender((width, -drop, distance)),
             ]
         )
     for step in range(segments):
-        left = step * 2
-        faces.append((left, left + 2, left + 3, left + 1))
+        for left in (step * 3, step * 3 + 1):
+            faces.append((left, left + 3, left + 4, left + 1))
     mesh = bpy.data.meshes.new("prop_palm_frond")
     mesh.from_pydata(vertices, [], faces)
     mesh.materials.append(mats["leaf"])

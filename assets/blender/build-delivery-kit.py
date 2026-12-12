@@ -27,10 +27,15 @@ def box(name,loc,size,tint):
     return finish(o,name,tint)
 
 def ellipsoid(name,loc,size,tint):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=16,ring_count=8,location=loc)
+    # The rooftop silhouettes need more facets than small toppings and eyes.
+    sides=12 if max(size)>1 else 8
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=sides,ring_count=sides//2,location=loc)
     o=bpy.context.object;o.scale=size;return finish(o,name,tint)
 
 def prism(name,points,depth,y,tint):
+    # Clockwise contours keep the front and back outward on mirrored signs.
+    if sum(x*z2-x2*z for (x,z),(x2,z2) in zip(points,points[1:]+points[:1]))>0:
+        points=points[::-1]
     verts=[(x,y+d,z) for d in [-depth/2,depth/2] for x,z in points];n=len(points)
     faces=[tuple(range(n-1,-1,-1)),tuple(range(n,2*n))]+[(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)]
     mesh=bpy.data.meshes.new(name);mesh.from_pydata(verts,[],faces);mesh.update()
@@ -59,18 +64,33 @@ def shop(accent):
     box('door glass',(0,-3.13,1.55),(1.35,.03,1.4),'glass')
     box('handle',(.55,-3.17,1),(.07,.06,.4),'gold')
     box('signboard',(0,-2.9,4.5),(7.5,.3,1),'dark')
-    box('awning',(0,-2.95,3),(8.1,.35,.25),accent)
+    box('sill',(0,-3.08,.49),(7.65,.2,.12),accent)
+    for side in [-1,1]:
+        box('side window',(side*4.26,0,1.78),(.06,4.7,1.9),'glass')
+        box('side ledge',(side*4.3,0,.84),(.14,4.85,.15),accent)
+        for y in [-1.2,0,1.2]:
+            box('side mullion',(side*4.31,y,1.78),(.07,.11,1.9),'cream')
+        box('sign cap',(side*3.62,-3.07,4.5),(.23,.1,.8),accent)
+        box('sign light',(side*3.62,-3.15,4.5),(.12,.07,.52),'gold')
+    for i in range(11):
+        tint = accent if i%2==0 else 'white'
+        x=(i-5)*.74
+        canopy=box('striped awning',(x,-3.36,3.24),(.74,.95,.13),tint)
+        canopy.rotation_euler.x=.32
+        box('valance',(x,-3.8,2.97),(.74,.085,.27),tint)
     return [proxy(0,0,2,8.5,6,4),proxy(0,-2.9,4.5,7.5,.3,1)]
 
 solids=shop('mint')
 for x in [-3.1,3.1]:
-    box('lantern top',(x,-2.95,2.7),(.55,.42,.18),'dark')
-    ellipsoid('lantern',(x,-3.05,2.32),(.31,.27,.39),'coral')
+    box('lantern top',(x,-3.53,2.74),(.45,.42,.28),'dark')
+    ellipsoid('lantern',(x,-3.53,2.32),(.31,.27,.39),'coral')
+    box('tassel',(x,-3.53,1.87),(.12,.12,.23),'gold')
 box('fish pedestal',(0,0,4.3),(2,1.2,.6),'dark')
 ellipsoid('giant fish',(.2,0,5.65),(2.5,.6,1.05),'mint')
 prism('fish tail',[(-3.4,4.7),(-1.8,5.65),(-3.4,6.65)],.5,0,'coral')
 prism('dorsal fin',[(-.8,6.2),(.4,7.1),(1.1,6.2)],.35,0,'gold')
 for y in [-.58,.58]:
+    prism('fin',[(-.8,5.9),(.4,5.6),(-.6,5.1)],.11,y,'coral')
     ellipsoid('eye',(1.65,y,5.85),(.24,.08,.24),'white')
     ellipsoid('pupil',(1.7,y*1.13,5.85),(.11,.04,.12),'dark')
 solids += [proxy(-.45,0,5.8,6,.9,2.6)]
@@ -80,6 +100,9 @@ solids=shop('coral')
 box('pizza pedestal',(0,0,4.35),(1.6,1,.7),'dark')
 prism('pizza crust',[(-2.8,7.3),(2.8,7.3),(0,4.35)],.65,0,'cream')
 prism('pizza cheese',[(-2.3,6.93),(2.3,6.93),(0,4.65)],.69,0,'gold')
+ellipsoid('rolled crust',(0,0,7.15),(2.72,.42,.22),'cream')
+for x in [-.68,.45]:
+    ellipsoid('basil',(x,-.37,6.16),(.18,.04,.09),'mint')
 for x,z in [(-1.25,6.55),(1.1,6.5),(0,5.55)]:
     for y in [-.36,.36]:ellipsoid('pepperoni',(x,y,z),(.34,.045,.34),'coral')
 for x in [-3.4,-2.55,-1.7,-.85,0,.85,1.7,2.55,3.4]:
@@ -96,12 +119,21 @@ box('rooftop parcel',(0,0,5.1),(3.3,2.6,2.2),'gold')
 box('parcel tape',(0,0,6.22),(.5,2.64,.04),'cream')
 box('parcel tape',(0,-1.32,5.1),(.5,.04,2.2),'cream')
 box('shipping label',(.88,-1.34,5.3),(.9,.04,.65),'white')
+for x in [.58,.66,.79,1,1.08,1.18]:
+    box('label code',(x,-1.37,5.32),(.04,.025,.32),'dark')
+for side in [-1,1]:
+    box('cross strap',(side*1.66,0,5.1),(.04,.38,2.2),'cream')
+    for z in [.45,1,1.45]:
+        box('bumper band',(side*3.3,-3.19,z),(.36,.05,.18),'dark')
+box('cross strap',(0,0,6.24),(3.33,.38,.04),'cream')
 solids += [proxy(0,0,5.1,3.3,2.6,2.24)]
 export('depot',solids)
 
 solids=[]
 for x in [-10,10]:
     box('pylon',(x,0,7.5),(2,2,15),'dark')
+    for z in [.55,14.5]:
+        box('end collar',(x,0,z),(2,2.45,.7),'gold')
     for face in [-1,1]:
         box('pylon inset',(x,face*1.025,8),(1.3,.05,12),'mint')
         for z in [2,5,8,11]:prism('climb chevron',[(x-.7,z),(x,z+.65),(x+.7,z),(x,z+.27)],.1,face*1.1,'gold')
@@ -112,12 +144,18 @@ for face in [-1,1]:
     for x in [-8,-6,6,8]:
         prism('header arrow',[(x-.6,15.5),(x,16),(x-.6,16.5),(x+.05,16.5),(x+.65,16),(x+.05,15.5)],.1,face*1.1,'gold')
     box('center panel',(0,face*1.08,16),(7,.08,.85),'coral')
+    for i in range(16):
+        box('finish check',((i-7.5)*.42,face*1.14,15.79+.42*(i%2)),(.42,.05,.42),'white')
 solids += [proxy(0,0,16,22,2,2)]
 export('jump-gate',solids)
 
 # Flat runway paint: no curb, raised platform, or invisible collision.
 for x in [-4.8,4.8]:box('landing edge',(x,0,.07),(.3,9,.02),'mint')
-for y in [-4,-2,0,2,4]:box('runway bar',(0,y,.07),(7,.3,.02),'gold')
+for y in [-4,-2,0,2,4]:
+    for side in [-1,1]:
+        box('threshold',(side*3.35,y,.07),(1.45,.35,.02),'gold')
+        stripe=box('aiming chevron',(side*1.07,y,.07),(2.43,.43,.02),'white')
+        stripe.rotation_euler.z=side*(.46 if y<0 else -.46)
 export('landing-target',[])
 (ROOT/'src/shared/delivery-colliders.ts').write_text('// Generated by assets/blender/build-delivery-kit.py. Game Y-up meters.\nexport const deliveryColliders = '+json.dumps(proxies,indent=2)+';\n')
 bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'assets/blender/delivery-kit.blend'))

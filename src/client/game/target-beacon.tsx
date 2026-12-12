@@ -22,6 +22,14 @@ export function CheckpointGate({ place, number }: CheckpointGateProps) {
     <group position={[place.stop[0], 0, place.stop[1]]} rotation-y={acrossX ? Math.PI / 2 : 0}>
       {[-7, 7].map((x) => (
         <group position={[x, 0, 0]} key={x}>
+          <mesh position={[0, 0.45, 0]}>
+            <cylinderGeometry args={[0.42, 0.75, 0.9, 8]} />
+            <meshStandardMaterial color="#193440" metalness={0.32} />
+          </mesh>
+          <mesh position={[0, 8.6, 0]}>
+            <boxGeometry args={[0.8, 1.95, 0.78]} />
+            <meshBasicMaterial color={color} />
+          </mesh>
           <mesh position={[0, 4.4, 0]}>
             <boxGeometry args={[0.5, 8.8, 0.5]} />
             <meshBasicMaterial color={color} transparent opacity={0.75} />
@@ -94,6 +102,10 @@ export function TargetBeacon({ pos, dropoff }: TargetBeaconProps) {
         <meshBasicMaterial color={color} transparent opacity={0.24} depthWrite={false} />
       </mesh>
       <Float speed={3} floatIntensity={0.5} rotationIntensity={0}>
+        <mesh position={[0, 17.35, 0]} rotation-x={-Math.PI / 2}>
+          <torusGeometry args={[1.55, 0.12, 6, 16]} />
+          <meshBasicMaterial color={color} />
+        </mesh>
         <mesh position={[0, 15.5, 0]} rotation-x={Math.PI}>
           <coneGeometry args={[1.9, 3.2, 4]} />
           <meshBasicMaterial color={color} />

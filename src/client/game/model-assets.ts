@@ -6,7 +6,7 @@ import { CAR_ORIGIN_HEIGHT } from "../../shared/vehicle";
 
 // Public assets keep readable filenames, so bump this when Blender output changes. This also
 // invalidates drei's in-memory GLTF cache during development instead of showing stale geometry.
-const ASSET_REVISION = "2026-09-28-car-arches-1";
+const ASSET_REVISION = "coastal-fleet-2";
 
 const versioned = (path: string) => `${path}?v=${ASSET_REVISION}`;
 

@@ -57,10 +57,34 @@ function PlaceProps({ city }: PlacePropsProps) {
     const signPanels: Instance[] = [];
     const awnings: Instance[] = [];
     const signBoards: Instance[] = [];
+    const trim: Instance[] = [];
 
     for (let index = 0; index < city.houses.length; index++) {
       const place = city.houses[index];
       const yaw = outwardYaw(place.pos);
+      trim.push(
+        { pos: placeOffset(place.pos, yaw, 0, 2.94, 0), rotY: yaw, scale: [6.48, 0.2, 6.48] },
+        { pos: placeOffset(place.pos, yaw, 0, 2.07, 3.17), rotY: yaw, scale: [1.65, 0.15, 0.66] },
+      );
+
+      for (const face of [yaw, yaw + Math.PI / 2, yaw + Math.PI, yaw - Math.PI / 2]) {
+        for (const x of [-1.8, 1.8]) {
+          windows.push({ pos: placeOffset(place.pos, face, x, 1.6, 3.02), rotY: face });
+          trim.push(
+            {
+              pos: placeOffset(place.pos, face, x, 1.03, 3.07),
+              rotY: face,
+              scale: [1.45, 0.13, 0.24],
+            },
+            {
+              pos: placeOffset(place.pos, face, x, 1.6, 3.06),
+              rotY: face,
+              scale: [0.085, 1.14, 0.11],
+            },
+          );
+        }
+      }
+
       houseShells.push({
         pos: [place.pos[0], 1.5, place.pos[1]],
         rotY: yaw,
@@ -74,16 +98,6 @@ function PlaceProps({ city }: PlacePropsProps) {
         pos: placeOffset(place.pos, yaw, 0, 0.95, 3.02),
         rotY: yaw,
       });
-      windows.push(
-        {
-          pos: placeOffset(place.pos, yaw, -1.8, 1.6, 3.02),
-          rotY: yaw,
-        },
-        {
-          pos: placeOffset(place.pos, yaw, 1.8, 1.6, 3.02),
-          rotY: yaw,
-        },
-      );
     }
 
     for (let index = 0; index < city.restaurants.length; index++) {
@@ -94,6 +108,34 @@ function PlaceProps({ city }: PlacePropsProps) {
       }
 
       const yaw = outwardYaw(place.pos);
+
+      for (const face of [yaw - Math.PI / 2, yaw + Math.PI / 2]) {
+        for (const x of [-1.4, 0, 1.4]) {
+          windows.push({ pos: placeOffset(place.pos, face, x, 1.72, 4.28), rotY: face });
+        }
+
+        trim.push({
+          pos: placeOffset(place.pos, face, 0, 1.14, 4.31),
+          rotY: face,
+          scale: [4.24, 0.12, 0.22],
+        });
+      }
+
+      doors.push({ pos: placeOffset(place.pos, yaw, 0, 0.95, -3.02), rotY: yaw + Math.PI });
+
+      for (const x of [-3.2, -1.6, 0, 1.6, 3.2]) {
+        trim.push({
+          pos: placeOffset(place.pos, yaw, x, 1.35, 3.08),
+          rotY: yaw,
+          scale: [0.12, 2, 0.16],
+        });
+      }
+
+      trim.push({
+        pos: placeOffset(place.pos, yaw, 0, 0.44, 3.13),
+        rotY: yaw,
+        scale: [6.62, 0.18, 0.3],
+      });
       restaurantShells.push({
         pos: [place.pos[0], 1.9, place.pos[1]],
         rotY: yaw,
@@ -115,6 +157,7 @@ function PlaceProps({ city }: PlacePropsProps) {
     }
 
     return {
+      trim,
       restaurantShells,
       houseShells,
       roofs,
@@ -144,6 +187,8 @@ function PlaceProps({ city }: PlacePropsProps) {
   const panelMesh = useRef<THREE.InstancedMesh>(null);
   const awningMesh = useRef<THREE.InstancedMesh>(null);
   const boardMesh = useRef<THREE.InstancedMesh>(null);
+  const trimMesh = useRef<THREE.InstancedMesh>(null);
+  useInstances(trimMesh, groups.trim);
   useInstances(restaurantMesh, groups.restaurantShells);
   useInstances(houseMesh, groups.houseShells);
   useInstances(roofMesh, groups.roofs);
@@ -155,6 +200,10 @@ function PlaceProps({ city }: PlacePropsProps) {
 
   return (
     <>
+      <instancedMesh ref={trimMesh} args={[undefined, undefined, groups.trim.length]} castShadow>
+        <boxGeometry />
+        <meshStandardMaterial color="#583e35" />
+      </instancedMesh>
       <instancedMesh
         ref={restaurantMesh}
         args={[geometries.restaurant, undefined, groups.restaurantShells.length]}

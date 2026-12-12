@@ -119,7 +119,12 @@ export function Greenery({ city, seed }: GreeneryProps) {
 
       const h = 2.6 + rng() * 2.2;
       trunks.push({ pos: [x, h / 2, z], scale: [0.35, h, 0.35] });
-      canopies.push({ pos: [x, h + 1.1, z], scale: 1.7 + rng() * 1.3 });
+      const radius = 1.7 + rng() * 1.3;
+      canopies.push(
+        { pos: [x, h + 1.1, z], scale: radius, color: "#52873b" },
+        { pos: [x + radius * 0.54, h + 0.47, z], scale: radius * 0.72, color: "#357849" },
+        { pos: [x - radius * 0.45, h + 1.95, z + 0.35], scale: radius * 0.73, color: "#7eab49" },
+      );
     };
 
     for (const [px, pz] of city.parks) {
@@ -163,8 +168,8 @@ export function Greenery({ city, seed }: GreeneryProps) {
         args={[undefined, undefined, canopyInstances.length]}
         castShadow
       >
-        <icosahedronGeometry args={[1, 1]} />
-        <meshStandardMaterial color="#3f7443" roughness={0.95} flatShading />
+        <icosahedronGeometry args={[1, 0]} />
+        <meshStandardMaterial roughness={0.95} flatShading />
       </instancedMesh>
     </>
   );
@@ -261,11 +266,20 @@ export function TrafficSignals() {
           const pz = z + sz * edge;
 
           poles.push({ pos: [px, 2.7, pz], scale: [0.18, 5.4, 0.18] });
-          heads.push({ pos: [px, LAMP_Y.amber, pz], scale: [0.62, 1.7, 0.62] });
+          const yaw = Math.atan2(-sx, -sz);
+          heads.push({ pos: [px, LAMP_Y.amber, pz], rotY: yaw, scale: [0.72, 1.82, 0.56] });
 
           // Lenses sit proud of the housing, on the face turned toward the junction.
-          const lx = px - sx * 0.36;
-          const lz = pz - sz * 0.36;
+          const lx = px - sx * 0.22;
+          const lz = pz - sz * 0.22;
+
+          for (const height of Object.values(LAMP_Y)) {
+            heads.push({
+              pos: [lx, height + 0.25, lz],
+              rotY: yaw,
+              scale: [0.68, 0.065, 0.64],
+            });
+          }
 
           (goes ? green : red).push({
             pos: [lx, goes ? LAMP_Y.green : LAMP_Y.red, lz],
@@ -420,6 +434,22 @@ interface RooftopsProps {
   seed: number;
 }
 
+const tankProfile = [
+  [0, -0.5],
+  [0.5, -0.5],
+  [0.5, -0.39],
+  [0.56, -0.39],
+  [0.56, -0.33],
+  [0.5, -0.33],
+  [0.5, 0.24],
+  [0.56, 0.24],
+  [0.56, 0.3],
+  [0.5, 0.3],
+  [0.5, 0.36],
+  [0.64, 0.36],
+  [0, 0.58],
+].map(([radius, height]) => new THREE.Vector2(radius, height));
+
 /** Plant rooms, water tanks and masts break up the flat tops of the taller blocks. */
 export function Rooftops({ city, seed }: RooftopsProps) {
   const {
@@ -482,7 +512,7 @@ export function Rooftops({ city, seed }: RooftopsProps) {
         args={[undefined, undefined, Math.max(1, tankInstances.length)]}
         castShadow
       >
-        <cylinderGeometry args={[0.5, 0.5, 1, 10]} />
+        <latheGeometry args={[tankProfile, 10]} />
         <meshStandardMaterial color="#7d5a3c" roughness={0.95} />
       </instancedMesh>
       <instancedMesh

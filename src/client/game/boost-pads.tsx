@@ -117,7 +117,7 @@ export function BoostPads({ city }: BoostPadsProps) {
         />
       </StaticInstances>
       <StaticInstances items={details.bolts}>
-        <boxGeometry />
+        <cylinderGeometry args={[0.48, 0.58, 1, 6]} />
         <meshStandardMaterial color="#8e9da3" roughness={0.44} metalness={0.75} />
       </StaticInstances>
       <mesh ref={pulse} rotation-x={-Math.PI / 2} visible={false}>

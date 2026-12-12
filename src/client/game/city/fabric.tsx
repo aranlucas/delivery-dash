@@ -76,6 +76,11 @@ interface BuildingDistrictProps {
   style: (typeof FACADE_STYLES)[number];
 }
 
+// Fit whole storeys between the pavement and cornice, including on short buildings.
+function storeys(height: number, rows: number) {
+  return Math.max(1, Math.round((height * rows) / FACADE_TILE_Y));
+}
+
 function BuildingDistrict({ buildings, style }: BuildingDistrictProps) {
   const mesh = useRef<THREE.InstancedMesh>(null);
 
@@ -91,14 +96,18 @@ function BuildingDistrict({ buildings, style }: BuildingDistrictProps) {
       "facadeSize",
       new THREE.InstancedBufferAttribute(
         new Float32Array(
-          buildings.flatMap((b) => [b.w / FACADE_TILE_X, b.h / FACADE_TILE_Y, b.d / FACADE_TILE_X]),
+          buildings.flatMap((b) => [
+            b.w / FACADE_TILE_X,
+            storeys(b.h, style.rows) / style.rows,
+            b.d / FACADE_TILE_X,
+          ]),
         ),
         3,
       ),
     );
 
     return outline;
-  }, [buildings]);
+  }, [buildings, style.rows]);
 
   useEffect(
     () => () => {
@@ -156,11 +165,41 @@ export function Buildings({ city }: BuildingsProps) {
     [city],
   );
 
+  const bands = useMemo(() => {
+    const items: Instance[] = [];
+
+    for (const { x, z, w, d, h, district } of city.buildings) {
+      // Cap the facade at the actual landing height and shade the ground-floor shopfronts.
+      items.push({
+        pos: [x, h - 0.16, z],
+        scale: [w + 0.38, 0.38, d + 0.38],
+        color: district === 0 ? "#456170" : "#efd4ad",
+      });
+
+      if (h > 6) {
+        items.push({
+          pos: [x, h / storeys(h, FACADE_STYLES[district].rows), z],
+          scale: [w + 0.62, 0.25, d + 0.62],
+          color: district === 2 ? "#e2ae79" : "#334556",
+        });
+      }
+    }
+
+    return items;
+  }, [city]);
+
+  const bandMesh = useRef<THREE.InstancedMesh>(null);
+  useInstances(bandMesh, bands, PROP_DRAW_DISTANCE);
+
   return (
     <>
       {FACADE_STYLES.map((style, index) => (
         <BuildingDistrict key={style.seed} buildings={districts[index]} style={style} />
       ))}
+      <instancedMesh ref={bandMesh} args={[undefined, undefined, bands.length]} receiveShadow>
+        <boxGeometry />
+        <meshStandardMaterial roughness={0.72} />
+      </instancedMesh>
     </>
   );
 }

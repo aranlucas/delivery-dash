@@ -131,6 +131,11 @@ export function Ramps({ city }: RampsProps) {
       for (const side of [-1, 1]) {
         const across = side * (r.width / 2 + 0.04);
         const stations = [0.28, 0.52, 0.76, 0.98];
+        ribs.push({
+          position: position(r, across, 0.09, r.length * 0.13),
+          rotation: [0, r.yaw, 0],
+          scale: [0.23, 0.18, r.length * 0.74],
+        });
 
         for (let i = 0; i < stations.length; i++) {
           const t = stations[i];

@@ -45,13 +45,13 @@ def box(name, loc, size, mat):
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     return finish(o, name, mat)
 
-def cylinder(name, loc, r, depth, mat, r2=None):
-    bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=r, radius2=r if r2 is None else r2, depth=depth, location=loc)
+def cylinder(name, loc, r, depth, mat, r2=None, sides=16):
+    bpy.ops.mesh.primitive_cone_add(vertices=sides, radius1=r, radius2=r if r2 is None else r2, depth=depth, location=loc)
     return finish(bpy.context.object, name, mat)
 
 def beam(name, a, b, r, mat):
     a,b=Vector(a),Vector(b)
-    o=cylinder(name,(a+b)/2,r,(b-a).length,mat)
+    o=cylinder(name,(a+b)/2,r,(b-a).length,mat,sides=8)
     o.rotation_euler=(b-a).to_track_quat('Z','Y').to_euler()
     return o
 
@@ -85,6 +85,9 @@ cylinder('round plinth',(0,0,.45),12,.9,navy)
 for y in [-3,3]:
     for x in [-9,9]: beam('A-frame',(x,y,.9),(0,y,18),.55,cream)
     torus('wheel rim',(0,y,18),13,.35,coral,True)
+    torus('inner light ring',(0,y,18),10.8,.15,glass,True)
+    beam('hub',(0,y,18),(0,y*1.38,18),2,navy)
+    beam('hub medallion',(0,y*1.38,18),(0,y*1.44,18),1.5,gold)
     for i in range(12):
         a=i*math.tau/12
         beam('spoke',(0,y,18),(13*math.cos(a),y,18+13*math.sin(a)),.13,gold)
@@ -92,8 +95,12 @@ beam('axle',(0,-4,18),(0,4,18),.8,teal)
 for i in range(12):
     a=i*math.tau/12
     x,z=13*math.cos(a),18+13*math.sin(a)
+    beam('pivot',(x,-3,z),(x,3,z),.16,cream)
     beam('gondola hanger',(x,0,z),(x,0,z-1.2),.12,navy)
-    box('gondola',(x,0,z-1.9),(2.1,2.4,1.4),[teal,coral,gold][i%3])
+    box('gondola',(x,0,z-2.15),(2.1,2.4,.9),[teal,coral,gold][i%3])
+    box('panoramic glass',(x,0,z-1.35),(1.95,2.2,.78),navy)
+    for side in [-1,1]:
+        box('window bar',(x,side*1.11,z-1.35),(.1,.1,.8),cream)
     box('canopy',(x,0,z-.9),(2.4,2.7,.22),cream)
 export('ferris')
 
@@ -102,6 +109,18 @@ cylinder('foundation',(0,0,.5),5,1,navy)
 for i in range(6):
     cylinder('striped shaft',(0,0,1+i*4+2),3.7-i*.27,4,cream if i%2==0 else coral,3.43-i*.27)
 cylinder('balcony',(0,0,25.2),4.2,.7,navy)
+torus('gallery railing',(0,0,26.6),4,.085,gold)
+for i in range(16):
+    a=i*math.tau/16
+    cylinder('baluster',(4*math.cos(a),4*math.sin(a),26.05),.075,1.1,cream,sides=6)
+for i in range(6):
+    a=i*math.pi/2
+    r=3.57-i*.27
+    for offset, width, height, mat in [(0,1.1,1.85,navy),(.09,.7,1.45,glass)]:
+        window=box('watch window',((r+offset)*math.sin(a),-(r+offset)*math.cos(a),3+i*4),
+                   (width,.22,height),mat)
+        window.rotation_euler.z=a
+cylinder('eave',(0,0,29.52),3.58,.27,navy)
 cylinder('lantern',(0,0,27.5),2.3,4,glass)
 for i in range(8):
     a=i*math.tau/8
@@ -118,9 +137,17 @@ for i in range(4):
     beam('swept rib',(6*math.cos(a),6*math.sin(a),1),(2*math.cos(a),2*math.sin(a),48),.7,teal)
 cylinder('saucer lower',(0,0,50),3,4,coral,11)
 cylinder('observation glass',(0,0,53),9,2,glass)
+for i in range(20):
+    a=i*math.tau/20
+    cylinder('panorama mullion',(8.96*math.cos(a),8.96*math.sin(a),53),.18,2,navy,sides=6)
+cylinder('observation deck',(0,0,51.95),11.15,.35,navy)
+for z,r in [(39,3.7),(42,4.4),(45,5.1)]:
+    cylinder('stepped collar',(0,0,z),r,.9,coral,r+.5)
 cylinder('saucer roof',(0,0,55),11,2,cream,3)
 torus('crown light',(0,0,54.2),10,.28,gold)
 cylinder('antenna',(0,0,63),.5,14,coral,.12)
+for z,r in [(57,2.6),(59,1.8),(61,1.15),(69.5,.42)]:
+    cylinder('beacon',(0,0,z),r,1,glass,r*.8)
 export('rocket')
 
 # Harbour crane with triangulated boom and suspended hook.
@@ -133,11 +160,21 @@ for z in range(3,28,5):
         beam('cross brace',(3,y,z),(-3,y,z+5),.17,cream)
 box('operator cabin',(0,-1,28),(6,5,4),teal)
 box('operator window',(0,-3.55,28.5),(4.7,.12,1.8),glass)
+box('cabin visor',(0,-1,30),(6.8,6,.32),navy)
+for x in [-3,3]:
+    box('side window',(x,-1,28.5),(.16,3.5,1.8),glass)
+    for z in range(3,28,5):
+        beam('end truss',(x,-3,z),(x,3,z+5),.18,gold)
+for z in range(3,28,5):
+    box('service deck',(0,0,z),(6.8,6.8,.25),navy)
 for y in [-2,2]:
     beam('boom lower',(-12,y,31),(23,y,31),.35,gold)
     beam('boom upper',(-12,y,34),(23,y,34),.28,gold)
     for x in range(-12,23,5): beam('boom lattice',(x,y,31),(x+5,y,34),.15,cream)
-beam('cable',(20,0,32),(20,0,20),.09,navy)
+box('trolley',(20,0,31),(2,4.6,.8),coral)
+for x in [19.55,20.45]:
+    beam('cable',(x,0,31),(x,0,20.5),.09,navy)
+box('pulley block',(20,0,20.5),(1.35,1,1),coral)
 torus('hook',(20,0,19.5),.7,.15,gold,True)
 box('counterweight',(-10,0,31),(4,6,4),navy)
 export('crane')
@@ -146,9 +183,15 @@ export('crane')
 for x in [-8.5,8.5]:
     box('portal foot',(x,0,.35),(1.8,2.6,.7),navy)
     box('portal upright',(x,0,4.4),(1,1.3,8.8),teal)
+    box("shoulder",(x,0,7.65),(1.45,1.7,.45),gold)
     box('luminous inset',(x,-.7,4.8),(.3,.12,6.3),glass)
 box('portal header',(0,0,8.7),(18,1.4,1.7),coral)
-for x in range(-7,8,2): box('header stripe',(x,-.73,8.7),(.75,.08,1.1),cream)
+box('cap rail',(0,0,9.6),(18.5,1.65,.26),navy)
+for side in [-1,1]:
+    for x in [-8.5,8.5]:
+        box('marker',(x,.74*side,8.7),(1,.16,1),glass)
+    for i in range(20):
+        box('checker',(-6.65+.7*i,.72*side,8.35+(i%2)*.7),(.7,.09,.7),cream)
 export('portal')
 bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'assets/blender/coastal-landmarks.blend'))
 print('Exported 5 original coastal landmarks')

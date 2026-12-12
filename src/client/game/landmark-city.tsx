@@ -7,7 +7,7 @@ import { GltfInstances, StaticInstances, type StaticInstance } from "./static-in
 import { WorldDetails } from "./world-details";
 import { Coast } from "./coast";
 
-const assetUrl = (name: string) => `/models/landmarks/${name}.glb?v=coast-1`;
+const assetUrl = (name: string) => `/models/landmarks/${name}.glb?v=coast-2`;
 
 interface LandmarkProps {
   name: string;
