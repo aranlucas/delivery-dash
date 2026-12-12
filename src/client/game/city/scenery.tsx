@@ -13,6 +13,7 @@ import {
   type Pos2,
 } from "../../../shared/city";
 import { mulberry32 } from "../../../shared/rng";
+import { CROSSING_CENTER, CROSSING_WIDTH, WALK_HEIGHT } from "./sidewalk";
 import { makeFestivalBanner } from "../textures";
 import { useStreetPropAssets } from "../model-assets";
 import { PROP_DRAW_DISTANCE, TREE_DRAW_DISTANCE, useInstances, type Instance } from "./instances";
@@ -380,7 +381,9 @@ export function StreetFurniture({ city, seed }: StreetFurnitureProps) {
     const bins: Instance[] = [];
     const benches: Instance[] = [];
 
-    const walk = BLOCK_SIZE / 2 + 0.9;
+    const walk = BLOCK_SIZE / 2 + 0.55;
+    // Leave a bench half-length plus clearance at each curb ramp.
+    const limit = CROSSING_CENTER - CROSSING_WIDTH / 2 - 1.55;
 
     for (let gx = 0; gx < GRID_SIZE; gx++) {
       for (let gz = 0; gz < GRID_SIZE; gz++) {
@@ -389,7 +392,7 @@ export function StreetFurniture({ city, seed }: StreetFurnitureProps) {
 
         for (let n = 0; n < 4; n++) {
           const side = n % 2 ? 1 : -1;
-          const alongEdge = (rng() - 0.5) * (BLOCK_SIZE - 8);
+          const alongEdge = (rng() * 2 - 1) * limit;
 
           const [x, z] =
             n < 2 ? [cx + alongEdge, cz + side * walk] : [cx + side * walk, cz + alongEdge];
@@ -401,13 +404,13 @@ export function StreetFurniture({ city, seed }: StreetFurnitureProps) {
           const roll = rng();
 
           if (roll < 0.34) {
-            hydrants.push({ pos: [x, 0, z] });
+            hydrants.push({ pos: [x, WALK_HEIGHT, z] });
           } else if (roll < 0.68) {
-            bins.push({ pos: [x, 0, z] });
+            bins.push({ pos: [x, WALK_HEIGHT, z] });
           } else {
             benches.push({
-              pos: [x, 0, z],
-              rotY: n < 2 ? 0 : Math.PI / 2,
+              pos: [x, WALK_HEIGHT, z],
+              rotY: (n < 2 ? 0 : Math.PI / 2) + (side > 0 ? Math.PI : 0),
             });
           }
         }

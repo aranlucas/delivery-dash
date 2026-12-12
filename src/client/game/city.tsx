@@ -6,7 +6,6 @@ import { DeliveryAssets } from "./delivery-assets";
 import { LandmarkCity } from "./landmark-city";
 import { makeAsphaltTexture } from "./textures";
 import {
-  ArcadeCurbs,
   Blocks,
   BoostPads,
   Buildings,
@@ -54,7 +53,6 @@ export function City({ city, seed, software }: CityProps) {
       <Blocks city={city} />
       <RoadMarkings city={city} />
       <Crosswalks />
-      <ArcadeCurbs />
       <Buildings city={city} />
       <Rooftops city={city} seed={seed} />
       <Ramps city={city} />
