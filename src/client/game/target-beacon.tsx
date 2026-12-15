@@ -144,6 +144,16 @@ export function TargetBeacon({ pos, dropoff }: TargetBeaconProps) {
 
 const CHEVRON_COUNT = 3;
 
+// Rotating the XY shape onto the road maps its negative Y tip to forward (+Z).
+const chevronOutline = new THREE.Shape()
+  .moveTo(0, -1.1)
+  .lineTo(1.35, 0.1)
+  .lineTo(1.35, 0.95)
+  .lineTo(0, -0.15)
+  .lineTo(-1.35, 0.95)
+  .lineTo(-1.35, 0.1)
+  .closePath();
+
 interface TargetPointerProps {
   target: [number, number];
   dropoff: boolean;
@@ -153,6 +163,8 @@ interface TargetPointerProps {
 /** Flowing chevrons immediately ahead of the car, aimed at the destination. */
 export function TargetPointer({ target, dropoff, checkpoint = false }: TargetPointerProps) {
   const group = useRef<THREE.Group>(null);
+  const marker = useMemo(() => new THREE.ShapeGeometry(chevronOutline), []);
+  useEffect(() => () => marker.dispose(), [marker]);
   const chevrons = useRef<Array<THREE.Mesh | null>>([]);
   useFrame(({ clock }) => {
     const g = group.current;
@@ -185,14 +197,14 @@ export function TargetPointer({ target, dropoff, checkpoint = false }: TargetPoi
       {Array.from({ length: CHEVRON_COUNT }, (_, index) => (
         <mesh
           key={index}
+          geometry={marker}
           ref={(mesh) => {
             chevrons.current[index] = mesh;
           }}
           rotation-x={-Math.PI / 2}
         >
-          <coneGeometry args={[1.1, 2.2, 3]} />
           <meshBasicMaterial
-            color={checkpoint ? "#00dcff" : dropoff ? "#38d986" : "#ff9d33"}
+            color={checkpoint ? "#00dcff" : dropoff ? "#38ff86" : "#a4ff19"}
             transparent
             opacity={0}
             depthWrite={false}

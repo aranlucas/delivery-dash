@@ -30,9 +30,13 @@ import {
   ownPose,
   requestCarRecovery,
   wheelDrive,
+  cabVelocity,
+  reportImpact,
 } from "./driving-state";
 import { findCarRecovery, type RecoveryPose } from "./car-recovery";
-import { trafficCars } from "./traffic";
+import { wheelSupport, WALK_HEIGHT } from "./city/sidewalk";
+import { resolveHit, trafficContact, type Velocity } from "./impacts";
+import { trafficCars, trafficMotion } from "./traffic";
 import {
   countTricks,
   createAirTricks,
@@ -57,8 +61,6 @@ const HANDBRAKE_DECELERATION = 8;
 const NORMAL_MAX_SPEED = 38;
 
 const REVERSE_MAX_SPEED = 16;
-
-const COLLISION_BOUNCE = 0.16;
 
 const BOOST_DRAIN_PER_SECOND = 27;
 
@@ -251,6 +253,8 @@ export type OwnCarProps = {
 
 function createDrivingVectors() {
   return {
+    handling: { steering: 0, spin: 0, pitch: 0, roll: 0, skid: 0 },
+    curb: new THREE.Vector3(),
     velocity: new THREE.Vector2(),
     forwardVector: new THREE.Vector2(),
     rightVector: new THREE.Vector2(),
@@ -289,6 +293,7 @@ export function useOwnCarController({
   /** Height of the ground the wheels are on (or falling toward); ownPose.y adds the ride height. */
   const surface = useRef(0);
   const vertical = useRef(0);
+  const suspensionSpeed = useRef(0);
   const airborne = useRef(false);
   const padCooldown = useRef(0);
   const pitch = useRef(0);
@@ -313,8 +318,21 @@ export function useOwnCarController({
       ownPose.yaw = destination?.yaw ?? spawnYaw;
       ownPose.speed = 0;
       wheelDrive.speed = 0;
+      wheelDrive.heave = 0;
+      suspensionSpeed.current = 0;
       sent.current = 0;
       vectors.current?.velocity.set(0, 0);
+
+      if (vectors.current) {
+        Object.assign(vectors.current.handling, {
+          steering: 0,
+          spin: 0,
+          pitch: 0,
+          roll: 0,
+          skid: 0,
+        });
+      }
+
       driftGrace.current = 0;
       driftHold.current = 0;
       rewardCalloutHold.current = 0;
@@ -323,6 +341,7 @@ export function useOwnCarController({
       rush.current = { remaining: 0, maxSpeed: NORMAL_MAX_SPEED, tier: 0 };
       nearMisses.current.clear();
       surface.current = 0;
+      vectors.current?.curb.set(0, 0, 0);
       vertical.current = 0;
       airborne.current = false;
       padCooldown.current = 0;
@@ -440,7 +459,7 @@ export function useOwnCarController({
       return;
     }
 
-    const { velocity, forwardVector, rightVector } = vectors.current;
+    const { velocity, forwardVector, rightVector, curb, handling } = vectors.current;
     const d = advanceDrivingTimers(dt);
     rewardCalloutHold.current = Math.max(0, rewardCalloutHold.current - d);
     rush.current.remaining = Math.max(0, rush.current.remaining - d);
@@ -462,6 +481,12 @@ export function useOwnCarController({
     }
 
     if (driving) {
+      if (drivingRequests.propDrag > 0) {
+        velocity.multiplyScalar(1 - drivingRequests.propDrag);
+        suspensionSpeed.current -= drivingRequests.propDrag * 8;
+        drivingRequests.propDrag = 0;
+      }
+
       const previousX = ownPose.x;
       const previousZ = ownPose.z;
 
@@ -485,6 +510,7 @@ export function useOwnCarController({
       const forward = forwardVector.set(Math.sin(ownPose.yaw), Math.cos(ownPose.yaw));
       let longitudinal = velocity.dot(forward);
       const speedBeforeSteer = velocity.length();
+      drivingTelemetry.braking = !flying && (handbrake || throttle * longitudinal < -0.5);
 
       if (flying) {
         // Mid-air the wheels have nothing to bite. Plain steering aims the landing. Tricks need
@@ -511,6 +537,12 @@ export function useOwnCarController({
           ownPose.yaw += steer * AIR_STEER_RATE * d;
         }
       } else {
+        handling.steering = THREE.MathUtils.damp(
+          handling.steering,
+          steer,
+          steer === 0 ? 17 : 12,
+          d,
+        );
         const steeringAuthority = THREE.MathUtils.clamp(speedBeforeSteer / 3, 0, 1);
 
         const steeringRate = THREE.MathUtils.lerp(
@@ -520,9 +552,22 @@ export function useOwnCarController({
         );
 
         const motionDirection = Math.sign(longitudinal || throttle);
-        ownPose.yaw += steer * steeringRate * steeringAuthority * motionDirection * d;
+        const highSpeed = THREE.MathUtils.smoothstep(speedBeforeSteer, 30, 55);
+        ownPose.yaw +=
+          handling.steering *
+          steeringRate *
+          steeringAuthority *
+          motionDirection *
+          d *
+          (handbrake ? 1 : 1 - 0.28 * highSpeed);
       }
 
+      const decay = Math.exp(-6 * d);
+      ownPose.yaw += (handling.spin * (1 - decay)) / 6;
+      handling.spin *= decay;
+      handling.skid = Math.max(0, handling.skid - d);
+      handling.pitch *= decay;
+      handling.roll *= decay;
       forward.set(Math.sin(ownPose.yaw), Math.cos(ownPose.yaw));
       const right = rightVector.set(Math.cos(ownPose.yaw), -Math.sin(ownPose.yaw));
       longitudinal = velocity.dot(forward);
@@ -592,6 +637,51 @@ export function useOwnCarController({
         );
       }
 
+      const collide = (nx: number, nz: number, other?: Velocity) => {
+        cabVelocity.vx = velocity.x;
+        cabVelocity.vz = velocity.y;
+        const speed = resolveHit(cabVelocity, nx, nz, other);
+        velocity.set(cabVelocity.vx, cabVelocity.vz);
+
+        if (speed < 2) {
+          return 0;
+        }
+
+        const side = nx * right.x + nz * right.y;
+        const nose = nx * forward.x + nz * forward.y;
+        const force = Math.min(1, speed / 30);
+        handling.spin = THREE.MathUtils.clamp(handling.spin - side * nose * force * 4, -2.6, 2.6);
+        handling.roll = side * force * 0.22;
+        handling.pitch = -nose * force * 0.18;
+        suspensionSpeed.current = -force * 1.6;
+        const reach = other ? 1.45 : 1.12;
+        reportImpact(
+          ownPose.x - nx * reach,
+          ownPose.y - 0.16,
+          ownPose.z - nz * reach,
+          nx,
+          nz,
+          speed,
+        );
+
+        if (speed > 5) {
+          handling.skid = 0.38;
+
+          if (rewardCalloutHold.current === 0) {
+            drivingTelemetry.callout = "";
+            drivingTelemetry.calloutScore = 0;
+          }
+
+          rush.current.remaining = 0;
+          rush.current.tier = 0;
+          driftCharge.current = 0;
+          drivingTelemetry.draft = 0;
+          draftLeader.current = undefined;
+        }
+
+        return force;
+      };
+
       const travelX = safeTravel(
         city,
         ownPose.x,
@@ -605,15 +695,7 @@ export function useOwnCarController({
       ownPose.x += velocity.x * d * travelX;
 
       if (travelX < 1) {
-        const impact = Math.abs(velocity.x);
-        velocity.setX(velocity.x * -COLLISION_BOUNCE);
-        rush.current.remaining = 0;
-        rush.current.tier = 0;
-        driftCharge.current = 0;
-        drivingTelemetry.impactPulse = Math.max(
-          drivingTelemetry.impactPulse,
-          THREE.MathUtils.clamp(impact / 18, 0.18, 1),
-        );
+        collide(-Math.sign(velocity.x), 0);
       }
 
       const travelZ = safeTravel(
@@ -629,15 +711,7 @@ export function useOwnCarController({
       ownPose.z += velocity.y * d * travelZ;
 
       if (travelZ < 1) {
-        const impact = Math.abs(velocity.y);
-        velocity.setY(velocity.y * -COLLISION_BOUNCE);
-        rush.current.remaining = 0;
-        rush.current.tier = 0;
-        driftCharge.current = 0;
-        drivingTelemetry.impactPulse = Math.max(
-          drivingTelemetry.impactPulse,
-          THREE.MathUtils.clamp(impact / 18, 0.18, 1),
-        );
+        collide(0, -Math.sign(velocity.y));
       }
 
       if (
@@ -691,24 +765,31 @@ export function useOwnCarController({
             nearMissAwards++;
           }
 
-          if (trafficPass.contacted) {
-            velocity.multiplyScalar(0.82);
-            rush.current.remaining = 0;
-            rush.current.tier = 0;
-            driftCharge.current = 0;
-            drivingTelemetry.draft = 0;
-            draftLeader.current = undefined;
-            drivingTelemetry.impactPulse = Math.max(drivingTelemetry.impactPulse, 0.45);
-          }
-
-          if (distance > TRAFFIC_CONTACT_RADIUS || distance < 0.001) {
+          if (!trafficPass.contacted) {
             continue;
           }
 
-          const push = TRAFFIC_CONTACT_RADIUS - distance;
+          const motion = trafficMotion[index];
 
-          const pushX = (dx / distance) * push;
-          const pushZ = (dz / distance) * push;
+          const { nx, nz } = trafficContact(
+            existingPass,
+            dx,
+            dz,
+            velocity.x - motion.vx,
+            velocity.y - motion.vz,
+          );
+
+          const force = collide(nx, nz, motion);
+
+          if (force > 0) {
+            const side = nx * Math.cos(car.yaw) - nz * Math.sin(car.yaw);
+            motion.spin = THREE.MathUtils.clamp(motion.spin - side * force * 4, -5, 5);
+          }
+
+          // Resolve on the entry side even when a fast sweep crossed the center.
+          const push = Math.max(0, TRAFFIC_CONTACT_RADIUS - dx * nx - dz * nz);
+          const pushX = nx * push;
+          const pushZ = nz * push;
 
           ownPose.x +=
             pushX *
@@ -821,13 +902,21 @@ export function useOwnCarController({
       }
 
       // Vertical pass: ride the surface, launch off a lip, fall off an edge, land.
-      const ground = groundHeightAt(
+      const structure = groundHeightAt(
         city,
         ownPose.x,
         ownPose.z,
         surface.current,
         airborne.current ? 0 : undefined,
       );
+
+      const support = wheelSupport(ownPose.x, ownPose.z, ownPose.yaw, curb);
+      const ground = Math.max(structure, support.y);
+      const onPavement = support.y > structure;
+
+      if (!onPavement || airborne.current) {
+        support.set(0, 0, 0);
+      }
 
       const wasAirborne = airborne.current;
       let launchRamp: Ramp | undefined;
@@ -840,6 +929,8 @@ export function useOwnCarController({
 
         if (crossesLanding(previousHeight, surface.current, ground, vertical.current)) {
           const drop = -vertical.current;
+          reportImpact(ownPose.x, ground, ownPose.z, 0, 0, drop, true);
+          suspensionSpeed.current = -Math.min(2.8, drop * 0.15);
           surface.current = ground;
           airborne.current = false;
           vertical.current = 0;
@@ -926,7 +1017,22 @@ export function useOwnCarController({
 
         // A long frame on a steep launch still stores its climb rate. Only an
         // actual ledge should discard it and snap the wheels up without a jump.
-        if (rise > LEDGE_SNAP && !ramp) {
+        if (ground <= WALK_HEIGHT && surface.current <= WALK_HEIGHT && !ramp && structure === 0) {
+          // Curbs load the suspension without becoming launch ramps.
+          if (Math.abs(rise) > 0.032) {
+            const jolt = (Math.min(1, velocity.length() / 20) * Math.abs(rise)) / WALK_HEIGHT;
+            drivingTelemetry.impactPulse = Math.max(drivingTelemetry.impactPulse, jolt * 0.65);
+            velocity.multiplyScalar(rise > 0 ? 1 - jolt * 0.065 : 1);
+            suspensionSpeed.current -= Math.sign(rise) * jolt * 2.5;
+          }
+
+          if (onPavement) {
+            velocity.multiplyScalar(Math.exp((-0.18 * d * support.y) / WALK_HEIGHT));
+          }
+
+          surface.current = ground;
+          vertical.current = 0;
+        } else if (rise > LEDGE_SNAP && !ramp) {
           surface.current = ground;
           vertical.current = 0;
         } else if (rise > -0.02) {
@@ -995,7 +1101,8 @@ export function useOwnCarController({
 
       pitch.current = airborne.current
         ? -THREE.MathUtils.clamp(vertical.current / 30, -0.4, 0.4)
-        : -Math.atan2(
+        : support.x -
+          Math.atan2(
             groundHeightAt(city, aheadX, aheadZ, surface.current) -
               groundHeightAt(city, 2 * ownPose.x - aheadX, 2 * ownPose.z - aheadZ, surface.current),
             5.2,
@@ -1008,6 +1115,7 @@ export function useOwnCarController({
       const finalSpeed = velocity.length();
 
       const drifting =
+        handling.skid === 0 &&
         !airborne.current &&
         finalSpeed > 10 &&
         Math.abs(finalLongitudinal) > 5 &&
@@ -1111,7 +1219,7 @@ export function useOwnCarController({
       drivingTelemetry.driftCharge = driftCharge.current;
       drivingTelemetry.driftTier = rushTierForCharge(driftCharge.current);
       drivingTelemetry.rushTier = rush.current.tier;
-      drivingTelemetry.steer = steer;
+      drivingTelemetry.steer = flying ? steer : handling.steering;
       drivingTelemetry.throttle = throttle;
       drivingTelemetry.boosting = boosting;
       drivingTelemetry.tricking =
@@ -1142,6 +1250,7 @@ export function useOwnCarController({
       drivingTelemetry.rewardTier = 0;
       drivingTelemetry.steer = 0;
       drivingTelemetry.throttle = 0;
+      drivingTelemetry.braking = false;
       drivingTelemetry.boosting = false;
       drivingTelemetry.airborne = false;
       drivingTelemetry.airTime = 0;
@@ -1153,6 +1262,8 @@ export function useOwnCarController({
     }
 
     ownPose.speed = velocity.length();
+    cabVelocity.vx = velocity.x;
+    cabVelocity.vz = velocity.y;
 
     if (group.current) {
       group.current.position.set(ownPose.x, ownPose.y, ownPose.z);
@@ -1174,7 +1285,10 @@ export function useOwnCarController({
       } else {
         visual.current.rotation.z = THREE.MathUtils.lerp(
           wrapAngle(visual.current.rotation.z),
-          -drivingTelemetry.steer * speedRatio * 0.085 + impactWobble,
+          (airborne.current ? 0 : curb.z) -
+            drivingTelemetry.steer * speedRatio * 0.085 +
+            impactWobble +
+            handling.roll,
           Math.min(1, d * 10),
         );
       }
@@ -1184,12 +1298,31 @@ export function useOwnCarController({
       } else {
         visual.current.rotation.x = THREE.MathUtils.lerp(
           wrapAngle(visual.current.rotation.x),
-          pitch.current + drivingTelemetry.throttle * 0.035,
+          pitch.current +
+            handling.pitch +
+            (drivingTelemetry.braking
+              ? 0.065 * Math.sign(wheelDrive.speed)
+              : -drivingTelemetry.throttle * 0.035),
           Math.min(1, d * 9),
         );
       }
 
-      visual.current.position.y = Math.sin(state.clock.elapsedTime * 17) * speedRatio * 0.018;
+      // Damped spring for landing compression and rebound at raised curbs.
+      const travel = airborne.current ? 0.038 : 0;
+      const steps = Math.ceil(d * 120);
+
+      for (let i = 0; i < steps; i++) {
+        const step = d / steps;
+        suspensionSpeed.current +=
+          ((travel - wheelDrive.heave) * 315 - 15 * suspensionSpeed.current) * step;
+        wheelDrive.heave = THREE.MathUtils.clamp(
+          wheelDrive.heave + suspensionSpeed.current * step,
+          -0.105,
+          0.075,
+        );
+      }
+
+      visual.current.position.y = wheelDrive.heave;
     }
 
     sent.current += d;

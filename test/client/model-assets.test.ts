@@ -26,6 +26,10 @@ test.each(["taxi", "sedan", "van", "hatch", "sports"])(
     assertShaded(scene, `${kind}_body`);
     assertShaded(scene, `${kind}_bright`);
 
+    if (kind === "taxi") {
+      assertShaded(scene, "taxi_driver");
+    }
+
     for (const part of [
       "glass",
       "trim",

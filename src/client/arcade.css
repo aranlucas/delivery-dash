@@ -24,84 +24,53 @@ button {
 }
 
 .arcade-menu {
-  position: relative;
-  display: grid;
-  min-height: 100%;
-  place-items: center;
-  overflow: hidden;
-  isolation: isolate;
-  background:
-    radial-gradient(circle at 72% 20%, rgba(0, 220, 255, 0.24), transparent 28%),
-    linear-gradient(
-      165deg,
-      #075b9c 0%,
-      #0da4d0 44%,
-      #ffad45 44.5%,
-      #ff6334 64%,
-      #20131e 64.5%,
-      #080b10 100%
-    );
+  height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  background: #087ac1 url("/rush.webp") center center / cover no-repeat;
+  font:
+    700 16px "Barlow Condensed",
+    sans-serif;
 }
-
-.arcade-menu::before {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background:
-    repeating-linear-gradient(90deg, transparent 0 66px, rgba(255, 255, 255, 0.08) 67px 69px),
-    linear-gradient(180deg, transparent 0 60%, rgba(7, 10, 15, 0.82) 100%);
-  content: "";
-}
-
-.menu-speed-lines {
-  position: absolute;
-  inset: -20%;
-  z-index: -1;
-  opacity: 0.4;
-  background: repeating-conic-gradient(
-    from 215deg at 74% 54%,
-    transparent 0 7deg,
-    rgba(255, 255, 255, 0.18) 7.2deg 7.7deg,
-    transparent 8deg 15deg
-  );
-  animation: menu-pulse 2.8s ease-in-out infinite;
-}
-
-.menu-road {
-  position: absolute;
-  right: -12vw;
-  bottom: -30vh;
-  width: 70vw;
-  height: 75vh;
-  z-index: -1;
-  transform: rotate(-13deg) skewY(8deg);
-  border-left: 14px solid var(--yellow);
-  background:
-    linear-gradient(90deg, transparent 48%, #fff 48% 51%, transparent 51%) center / 100% 120px
-      repeat-y,
-    #222830;
-  box-shadow:
-    -22px 0 0 #11161c,
-    -36px 0 0 var(--yellow);
-}
-
-@keyframes menu-pulse {
-  50% {
-    opacity: 0.7;
-    transform: scale(1.03);
-  }
-}
-
 .menu-shell {
-  display: grid;
-  width: min(1080px, calc(100% - 40px));
-  grid-template-columns: 1.08fr 0.92fr;
-  gap: clamp(28px, 6vw, 88px);
-  align-items: center;
-  padding-block: 32px;
+  margin: auto 0;
+  padding: 28px 0 82px;
+  width: min(39vw, 480px);
+  margin-left: 6vw;
+}
+.arcade-logo {
+  position: relative;
+  z-index: 1;
+  width: fit-content;
+  margin: 0 auto 20px;
+  transform: rotate(-6deg) skewX(-6deg);
+  font:
+    400 min(9.6vw, 118px)/0.85 Bangers,
+    sans-serif;
+  color: #fffef2;
+  letter-spacing: 0.015em;
+  -webkit-text-stroke: 0.11em #100e19;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 6px 0 #130d15) drop-shadow(-4px 5px 0 #ff3d13);
+}
+.arcade-logo strong {
+  color: #ffdc00;
+  font-weight: 400;
+  margin-left: 0.055em;
+}
+.arcade-logo::before {
+  content: "";
+  position: absolute;
+  inset: 27% -9% 9%;
+  z-index: -1;
+  background: repeating-conic-gradient(#101018 0 25%, white 0 50%) 0 0 / 0.34em 0.34em;
+  transform: skewX(-25deg);
+  border: 4px solid #101018;
 }
 
 .game-loading {
+  margin: auto;
   display: grid;
   min-width: min(420px, calc(100% - 40px));
   gap: 10px;
@@ -122,51 +91,9 @@ button {
   letter-spacing: 0.04em;
 }
 
-.arcade-logo {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  transform: rotate(-4deg) skewX(-8deg);
-  filter: drop-shadow(10px 14px 0 rgba(11, 12, 17, 0.72));
-  letter-spacing: -0.07em;
-  line-height: 0.76;
-  text-transform: uppercase;
-}
-
-.arcade-logo span,
-.arcade-logo strong {
-  width: fit-content;
-  padding: 0.08em 0.17em 0.11em;
-  color: var(--ink);
-  font-family: Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif;
-  font-size: clamp(76px, 10vw, 142px);
-  font-weight: 950;
-  -webkit-text-stroke: 2px var(--ink);
-}
-
-.arcade-logo span {
-  background: var(--yellow);
-}
-.arcade-logo strong {
-  margin: 0.03em 0 0 0.34em;
-  color: white;
-  background: var(--red);
-}
-.arcade-logo small {
-  width: fit-content;
-  margin: 18px 0 0 34px;
-  padding: 8px 14px;
-  color: var(--cyan);
-  background: var(--ink);
-  font-size: 15px;
-  font-weight: 900;
-  letter-spacing: 0.16em;
-  line-height: 1;
-}
-
 .arcade-panel {
   color: var(--cream);
-  border: 3px solid rgba(255, 255, 255, 0.18);
+  border-block: 4px solid var(--yellow);
   background: var(--ink-soft);
   box-shadow:
     12px 14px 0 rgba(0, 0, 0, 0.38),
@@ -182,53 +109,54 @@ button {
 }
 
 .start-panel {
-  grid-column: 2;
-  grid-row: 1;
-  padding: 30px;
+  background:
+    radial-gradient(#ffffff0c 1px, transparent 1.5px) 0 0/5px 5px,
+    #10111cf7;
+  padding: 22px 26px 24px;
+  border: 4px solid #100f18;
+  outline: 3px solid white;
+  box-shadow: 9px 10px 0 #100f18;
+  transform: skewX(-4deg);
 }
 .start-panel label,
+.mode-picker legend,
 .panel-kicker {
   display: block;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
+  font:
+    400 21px/1 Bangers,
+    sans-serif;
+  letter-spacing: 0.06em;
   color: var(--yellow);
-  font-size: 13px;
-  font-style: italic;
-  font-weight: 950;
-  letter-spacing: 0.15em;
 }
-
 .start-panel input {
   width: 100%;
-  height: 50px;
-  padding: 0 15px;
-  border: 2px solid #687482;
+  min-width: 0;
+  height: 44px;
+  padding: 0 14px;
+  border: 2px solid #87899a;
   border-radius: 0;
-  outline: none;
+  background: #252838;
   color: white;
-  background: #1b222b;
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: 0.05em;
+  font:
+    700 19px "Barlow Condensed",
+    sans-serif;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
-
-.start-panel input:focus {
-  border-color: var(--cyan);
-  box-shadow: 0 0 0 3px rgba(0, 220, 255, 0.18);
+.start-panel input::placeholder {
+  color: #c5c7d2;
 }
-
+.start-panel input:focus,
+.mode-option:has(:focus-visible) {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
 .mode-picker {
   min-width: 0;
-  margin: 22px 0 0;
+  margin: 17px 0 0;
   padding: 0;
   border: 0;
-}
-.mode-picker legend {
-  margin-bottom: 10px;
-  color: var(--yellow);
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.13em;
 }
 .mode-options {
   display: grid;
@@ -237,33 +165,29 @@ button {
 }
 .start-panel .mode-option {
   position: relative;
-  display: flex;
-  min-height: 86px;
-  flex-direction: column;
-  justify-content: end;
-  margin: 0;
-  padding: 12px;
+  display: grid;
+  align-content: center;
+  min-height: 66px;
+  padding: 6px 8px 6px 13px;
   overflow: hidden;
-  border: 2px solid #465260;
-  background: #1b242e;
-  color: #d6e0e9;
-  font-style: normal;
-  letter-spacing: 0;
+  margin: 0;
+  border: 2px solid #535669;
+  border-left: 6px solid var(--mode-color);
+  background: #26293a;
+  color: white;
   cursor: pointer;
-  transition:
-    background 120ms ease,
-    border-color 120ms ease;
 }
-.mode-option:hover,
-.mode-option.is-selected {
+.mode-option:hover {
   border-color: var(--mode-color);
-  background: color-mix(in srgb, var(--mode-color) 13%, #121b24);
 }
-.mode-option:focus-within {
-  outline: 3px solid white;
-  outline-offset: 2px;
+.mode-option.is-selected {
+  background: var(--yellow);
+  color: #10101a;
+  border-color: white;
 }
-.mode-option input[type="radio"] {
+.mode-option input[type="radio"],
+.join-row label,
+.keyboard-note {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -273,49 +197,37 @@ button {
 }
 .mode-option strong {
   position: relative;
-  font-size: 15px;
-  font-style: italic;
-  text-transform: uppercase;
+  font-weight: 400;
+  font-size: clamp(16px, 1.62vw, 22px);
+  letter-spacing: 0.025em;
 }
 .mode-option small {
-  margin-top: 5px;
-  color: #a8b9c7;
-  font-size: 9px;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  margin-top: 4px;
+  font:
+    700 13px/1 "Barlow Condensed",
+    sans-serif;
+  letter-spacing: 0.055em;
+  color: var(--mode-color);
+}
+.mode-option.is-selected small {
+  color: inherit;
 }
 .mode-number {
   position: absolute;
-  top: -7px;
-  right: 7px;
-  color: #ffffff0d;
-  font:
-    italic 60px Impact,
-    sans-serif;
-}
-.mode-option.is-selected strong,
-.mode-option.is-selected small {
-  color: var(--mode-color);
-}
-.mode-option.is-selected::after {
-  position: absolute;
-  top: 8px;
-  left: 12px;
-  width: 18px;
-  height: 3px;
-  background: var(--mode-color);
-  content: "";
+  right: 2px;
+  bottom: -9px;
+  font-size: 68px;
+  opacity: 0.1;
 }
 .mode-description {
-  min-height: 35px;
-  margin: 12px 0 0;
-  color: #b8c5d1;
-  font-size: 12px;
-  line-height: 1.5;
+  margin: 9px 0 13px;
+  color: #fff;
+  line-height: 1.15;
 }
 .mode-picker:disabled {
   opacity: 0.6;
 }
+
 .lobby-mode-description {
   margin: 0 0 18px;
   color: #b8c5d1;
@@ -361,9 +273,10 @@ button {
   padding: 0 18px;
   border: 0;
   color: var(--ink);
-  font-style: italic;
-  font-weight: 1000;
-  letter-spacing: 0.045em;
+  font:
+    400 25px/1 Bangers,
+    sans-serif;
+  letter-spacing: 0.055em;
   text-transform: uppercase;
   cursor: pointer;
   clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
@@ -394,37 +307,74 @@ button {
   background: linear-gradient(180deg, #38e8ff, var(--cyan));
   box-shadow: inset 0 -5px 0 #0788b0;
 }
+
+.start-panel .arcade-button {
+  clip-path: none;
+}
 .start-panel form > .arcade-button-primary {
   width: 100%;
-  margin-top: 12px;
+  min-height: 55px;
+  font-size: 31px;
+  background: linear-gradient(#fff739, #ffbc00);
+  box-shadow: inset 0 -5px #ff7b00;
+}
+.start-panel .arcade-button-primary:disabled {
+  opacity: 1;
+  filter: none;
+}
+.start-panel .arcade-button-primary::after {
+  content: "";
+  display: inline-block;
+  width: 26px;
+  height: 19px;
+  margin-left: 14px;
+  background: currentColor;
+  clip-path: polygon(
+    0 0,
+    28% 0,
+    54% 50%,
+    28% 100%,
+    0 100%,
+    26% 50%,
+    0 0,
+    46% 0,
+    74% 0,
+    100% 50%,
+    74% 100%,
+    46% 100%,
+    72% 50%,
+    46% 0
+  );
 }
 .join-divider {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 22px 0 12px;
-  color: #8995a4;
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.11em;
+  gap: 12px;
+  margin: 12px 0 9px;
+  color: #fff;
+  letter-spacing: 0.1em;
+  font-size: 14px;
 }
 .join-divider::before,
 .join-divider::after {
-  height: 1px;
+  height: 2px;
   flex: 1;
-  background: #3b4653;
+  background: #575968;
   content: "";
 }
 .join-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 100px;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) 30%;
+  gap: 9px;
 }
-.join-row label {
-  grid-column: 1 / -1;
-  margin: 0;
-  letter-spacing: 0.06em;
+.join-row button {
+  min-height: 44px;
 }
+.join-row button:disabled {
+  opacity: 0.85;
+  filter: saturate(0.45);
+}
+
 .arcade-error {
   margin: 14px 0 0;
   color: #ff8e7a;
@@ -433,39 +383,109 @@ button {
 }
 
 .control-strip {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
-  color: white;
-  background: var(--ink-soft);
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-}
-.keyboard-note {
-  margin: 0;
-  color: var(--cyan);
-  font-size: 12px;
-  text-align: center;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  padding: 12px 8px;
+  background: #0d0d17f7;
+  border-top: 4px solid var(--yellow);
 }
 .control-keys {
   display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 28px;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 8px;
   list-style: none;
   margin: 0;
   padding: 0;
+  font-size: clamp(12px, 1.1vw, 17px);
+  letter-spacing: 0.035em;
 }
 .control-keys li {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
+.control-keys kbd {
+  min-width: 25px;
+  padding: 3px 6px;
+  color: var(--ink);
+  background: var(--yellow);
+  border: none;
+  font: inherit;
+  box-shadow: 0 3px #db7900;
+  transform: skewX(-6deg);
+}
+@media (max-width: 1050px) {
+  .menu-shell {
+    width: 410px;
+    margin-left: 4vw;
+  }
+  .arcade-logo {
+    font-size: 98px;
+  }
+  .control-keys {
+    flex-wrap: wrap;
+  }
+}
+@media (max-height: 730px) and (min-width: 761px) {
+  .menu-shell {
+    padding-top: 16px;
+  }
+  .arcade-logo {
+    font-size: 84px;
+  }
+  .start-panel {
+    padding: 15px 20px;
+  }
+  .start-panel .mode-option {
+    min-height: 55px;
+  }
+}
+@media (max-width: 760px) {
+  .arcade-menu {
+    background-position: 80% top;
+    background-size: auto 45vh;
+    background-color: #12131e;
+  }
+  .menu-shell {
+    width: min(90%, 440px);
+    margin: 0 auto;
+    padding: 27vh 0 18px;
+  }
+  .arcade-logo {
+    font-size: min(21vw, 100px);
+  }
+  .start-panel {
+    padding: 18px 14px;
+    transform: none;
+  }
+  .mode-option strong {
+    font-size: clamp(15px, 4.3vw, 20px);
+  }
+  .control-strip {
+    position: static;
+    margin-top: 22px;
+    border: none;
+  }
+  .keyboard-note {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    white-space: normal;
+    text-align: center;
+    color: var(--cyan);
+    margin: 0 0 14px;
+  }
+  .control-keys {
+    justify-content: start;
+    gap: 12px;
+  }
+}
+
 kbd {
   min-width: 54px;
   padding: 7px 9px;
@@ -500,7 +520,7 @@ kbd {
 }
 .room-code strong {
   color: white;
-  font-family: Impact, sans-serif;
+  font-family: Bangers, sans-serif;
   font-size: 44px;
   font-style: italic;
   letter-spacing: 0.13em;
@@ -575,9 +595,9 @@ kbd {
 }
 .hud-panel {
   position: absolute;
-  border: 2px solid #ffffff26;
+  border-block: 3px solid var(--yellow);
   color: white;
-  background: rgba(12, 16, 20, 0.92);
+  background: linear-gradient(105deg, #10101bec, #171729d9);
   box-shadow: 7px 9px 0 #0008;
   clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%, 0 10px);
 }
@@ -625,7 +645,7 @@ kbd {
 .order-progress > strong {
   float: right;
   color: white;
-  font-family: Impact, sans-serif;
+  font-family: Bangers, sans-serif;
   font-size: 21px;
   font-style: italic;
   letter-spacing: 0.05em;
@@ -667,7 +687,7 @@ kbd {
   left: 50%;
   width: min(500px, 44vw);
   color: white;
-  filter: drop-shadow(7px 9px 0 #0009);
+  filter: drop-shadow(3px 4px 0 #0009);
   text-align: center;
   transform: translateX(-50%);
 }
@@ -677,7 +697,9 @@ kbd {
   border: 4px solid var(--yellow);
   background: var(--ink);
   clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
-  font-size: clamp(15px, 1.5vw, 22px);
+  font:
+    400 clamp(19px, 2.1vw, 32px)/1 Bangers,
+    sans-serif;
   font-style: italic;
   font-weight: 1000;
   letter-spacing: 0.025em;
@@ -698,9 +720,11 @@ kbd {
   display: inline-block;
   min-width: 166px;
   padding: 3px 18px 8px;
-  color: var(--orange);
-  background: var(--ink);
-  font-family: Impact, sans-serif;
+  color: var(--yellow);
+  background: transparent;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 8px var(--ink);
+  font-family: Bangers, sans-serif;
   font-size: clamp(34px, 4vw, 58px);
   font-style: italic;
   letter-spacing: 0.02em;
@@ -714,8 +738,7 @@ kbd {
 .destination-banner.is-dropoff > div {
   border-color: var(--green);
 }
-.destination-banner.is-dropoff > div i,
-.destination-banner.is-dropoff .destination-arrow {
+.destination-banner.is-dropoff > div i {
   background: var(--green);
 }
 .destination-banner.is-dropoff > div strong,
@@ -725,8 +748,7 @@ kbd {
 .destination-banner.is-checkpoint > div {
   border-color: var(--cyan);
 }
-.destination-banner.is-checkpoint > div i,
-.destination-banner.is-checkpoint .destination-arrow {
+.destination-banner.is-checkpoint > div i {
   background: var(--cyan);
 }
 .destination-banner.is-checkpoint > div strong,
@@ -739,15 +761,11 @@ kbd {
 }
 .destination-arrow {
   display: block;
-  width: 46px;
-  height: 55px;
-  margin: -3px auto 0;
-  transform-origin: 50% 50%;
-  background: var(--yellow);
-  clip-path: polygon(50% 0, 100% 65%, 72% 65%, 72% 100%, 28% 100%, 28% 65%, 0 65%);
-  filter: drop-shadow(4px 4px 0 #111);
+  width: clamp(66px, 10vh, 100px);
+  height: auto;
+  margin: 5px auto 0;
+  filter: drop-shadow(0 4px 0 #062411);
 }
-
 .race-panel {
   top: 22px;
   right: 22px;
@@ -763,15 +781,17 @@ kbd {
 }
 .race-panel header strong {
   color: var(--yellow);
-  font-family: Impact, sans-serif;
+  font-family: Bangers, sans-serif;
   font-size: 27px;
   font-style: italic;
   letter-spacing: 0.05em;
 }
 .race-panel header span {
   color: var(--cyan);
-  font-size: 15px;
-  font-weight: 1000;
+  font:
+    400 36px/1 Bangers,
+    sans-serif;
+  letter-spacing: 0.04em;
 }
 .race-panel.time-running-out header {
   border-color: var(--red);
@@ -842,10 +862,10 @@ kbd {
 .speed-dial strong {
   position: relative;
   z-index: 1;
-  font-family: Impact, sans-serif;
-  font-size: 62px;
-  font-style: italic;
-  letter-spacing: -0.03em;
+  font-family: Bangers, sans-serif;
+  font-size: 72px;
+  color: var(--yellow);
+  letter-spacing: 0.025em;
   line-height: 0.9;
 }
 .speed-dial span {
@@ -864,7 +884,7 @@ kbd {
   height: 38px;
   transform: skewX(-12deg);
   border: 5px solid var(--ink);
-  background: #25303a;
+  background: #526174;
   overflow: hidden;
 }
 .boost-meter i {
@@ -877,7 +897,9 @@ kbd {
 .boost-meter b {
   position: absolute;
   inset: 3px 10px;
-  color: var(--ink);
+  color: white;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 4px var(--ink);
   font-size: 16px;
   font-style: italic;
   letter-spacing: 0.08em;
@@ -1054,14 +1076,14 @@ kbd {
   opacity: 1;
 }
 .stunt-callout strong {
-  font-family: Impact, sans-serif;
+  font-family: Bangers, sans-serif;
   font-size: 39px;
   letter-spacing: 0.025em;
 }
 .stunt-callout span {
   margin-left: 13px;
   color: var(--yellow);
-  font-family: Impact, sans-serif;
+  font-family: Bangers, sans-serif;
   font-size: 42px;
 }
 .combo-strip {
@@ -1089,7 +1111,7 @@ kbd {
 .combo-strip b {
   margin-right: 8px;
   color: var(--red);
-  font-family: Impact, sans-serif;
+  font-family: Bangers, sans-serif;
   font-size: 34px;
 }
 
@@ -1203,16 +1225,41 @@ kbd {
   opacity: 0.68;
 }
 
+.minimap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.minimap span {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  font:
+    400 14px Bangers,
+    sans-serif;
+  letter-spacing: 0.04em;
+  background: #111822;
+  color: white;
+  padding: 3px 7px;
+}
+.minimap:hover span,
+.minimap:focus-visible span {
+  background: var(--yellow);
+  color: var(--ink);
+}
 .minimap {
+  pointer-events: auto;
+  cursor: pointer;
+  padding: 0;
   position: absolute;
   right: 22px;
-  bottom: 24px;
+  bottom: 26px;
   width: 190px;
   height: 190px;
   border: 3px solid var(--ink);
   background: rgba(10, 14, 18, 0.9);
   box-shadow: 7px 9px 0 #0008;
-  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%, 0 10px);
+  border-radius: 5px;
 }
 
 .air-gauge {
@@ -1243,7 +1290,7 @@ kbd {
 }
 .air-gauge span {
   color: white;
-  font-family: Impact, sans-serif;
+  font-family: Bangers, sans-serif;
   font-size: 26px;
   font-style: italic;
 }
@@ -1337,7 +1384,7 @@ kbd {
 }
 .countdown span {
   color: var(--yellow);
-  font-family: Impact, sans-serif;
+  font-family: Bangers, sans-serif;
   font-size: min(42vw, 300px);
   font-style: italic;
   line-height: 1;
@@ -1392,7 +1439,7 @@ kbd {
 .winner-panel h1 {
   margin: 0 0 10px;
   color: var(--yellow);
-  font-family: Impact, sans-serif;
+  font-family: Bangers, sans-serif;
   font-size: 42px;
   font-style: italic;
   letter-spacing: 0.035em;
@@ -1414,7 +1461,7 @@ kbd {
 }
 .winner-row b {
   color: #8895a3;
-  font-family: Impact, sans-serif;
+  font-family: Bangers, sans-serif;
   font-size: 24px;
 }
 .winner-row span {
@@ -1438,35 +1485,104 @@ kbd {
   letter-spacing: 0.1em;
 }
 
+/* The full-width cockpit leaves the horizon open between the clock and standings. */
+@media (min-width: 901px) {
+  .race-panel {
+    clip-path: none;
+    top: 104px;
+    border: 0;
+    padding: 3px 12px;
+    box-shadow: none;
+    background: #0e101bcc;
+    width: 244px;
+  }
+  .race-panel header {
+    position: fixed;
+    top: 18px;
+    left: 3vw;
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: center;
+    border: none;
+    transform: rotate(-4deg);
+    filter: drop-shadow(3px 4px 0 #101019);
+    paint-order: stroke fill;
+    -webkit-text-stroke: 7px #101019;
+  }
+  .race-panel header span {
+    font-size: clamp(64px, 6vw, 98px);
+    color: #ffef00;
+    line-height: 0.94;
+    transform: scaleX(1.18);
+  }
+  .race-panel header strong {
+    font-size: 24px;
+    color: #ffef00;
+    -webkit-text-stroke: 5px #101019;
+  }
+  .hud-leave {
+    top: clamp(117px, 6vw + 55px, 155px);
+    left: 3vw;
+  }
+  .order-progress {
+    left: auto;
+    right: 22px;
+    top: 20px;
+    padding: 10px 13px;
+    height: 80px;
+    background: linear-gradient(#151620, #393c42 46%, #0a0b13 47%);
+    border: 3px solid #edece8;
+    box-shadow: 3px 4px #151520;
+    border-radius: 8px;
+    clip-path: none;
+  }
+  .order-progress > span,
+  .order-progress > strong {
+    font:
+      400 25px/1 Bangers,
+      sans-serif;
+    letter-spacing: 0.06em;
+  }
+  .destination-banner {
+    top: 14px;
+    filter: drop-shadow(2px 3px #101019);
+  }
+  .destination-banner > div {
+    background: transparent;
+    clip-path: none;
+    border: 0;
+    padding: 3px 0;
+    min-height: 0;
+    paint-order: stroke fill;
+    -webkit-text-stroke: 6px #101019;
+  }
+  .destination-banner > b {
+    font-size: 36px;
+    padding: 0 0 3px;
+    color: #fff9a1;
+  }
+  .destination-arrow {
+    width: clamp(70px, 11vh, 110px);
+  }
+  .speed-cluster {
+    transform: scale(0.79);
+    transform-origin: left bottom;
+  }
+  .minimap {
+    width: 174px;
+    height: 174px;
+  }
+  .arcade-hud .recovery-button {
+    width: 174px;
+    bottom: 208px;
+  }
+  .arcade-hud .city-view-button {
+    width: 174px;
+    bottom: 252px;
+  }
+}
+
 @media (max-width: 900px) {
-  .menu-shell {
-    grid-template-columns: 1fr;
-    gap: 14px;
-    padding: 26px 0;
-  }
-  .arcade-logo {
-    justify-self: center;
-  }
-  .arcade-logo span,
-  .arcade-logo strong {
-    font-size: clamp(62px, 17vw, 104px);
-  }
-  .start-panel {
-    grid-column: 1;
-    grid-row: 3;
-    width: min(480px, 100%);
-    justify-self: center;
-  }
-  .control-strip {
-    justify-self: center;
-    width: min(480px, 100%);
-  }
-  .control-keys {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: 100%;
-    gap: 10px 12px;
-  }
   .destination-banner {
     top: 12px;
     width: min(440px, 52vw);
@@ -1512,31 +1628,13 @@ kbd {
 }
 
 @media (max-width: 620px) {
-  .arcade-menu {
-    overflow-y: auto;
-  }
-  .menu-shell {
-    width: min(100% - 24px, 440px);
-  }
-  .arcade-logo small {
-    margin-left: 12px;
-    font-size: 10px;
-  }
-  .start-panel {
-    padding: 20px;
-  }
-  .mode-option strong {
-    font-size: 13px;
-  }
   .hud-leave {
     top: 130px;
     left: 12px;
     max-width: 140px;
     font-size: 8px;
   }
-  .control-strip {
-    font-size: 9px;
-  }
+
   .lobby-panel {
     top: 12px;
     left: 12px;
@@ -1578,8 +1676,7 @@ kbd {
     font-size: 34px;
   }
   .destination-arrow {
-    width: 34px;
-    height: 40px;
+    width: 48px;
   }
   .race-panel {
     top: 126px;
@@ -1718,17 +1815,6 @@ kbd {
   }
 }
 
-@media (max-width: 900px) and (max-height: 800px) {
-  .menu-shell {
-    padding: 14px 0;
-    gap: 12px;
-  }
-  .arcade-logo span,
-  .arcade-logo strong {
-    font-size: clamp(54px, 13vw, 76px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1763,4 +1849,16 @@ kbd {
 
 .perf-overlay.is-over {
   color: #ffab54;
+}
+
+.arcade-hud .minimap.expanded {
+  display: block;
+  z-index: 40;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: min(91vw, 83vh, 760px);
+  height: min(91vw, 83vh, 760px);
+  clip-path: none;
+  border: 4px solid var(--yellow);
+  box-shadow: 0 10px 40px #000b;
 }

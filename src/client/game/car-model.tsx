@@ -19,11 +19,11 @@ const glassMaterial = new THREE.MeshStandardMaterial({
 const cabGlass = new THREE.MeshPhysicalMaterial({
   color: "#182336",
   transparent: true,
-  opacity: 0.72,
+  opacity: 0.41,
   roughness: 0.09,
   clearcoat: 1,
   clearcoatRoughness: 0.12,
-  envMapIntensity: 2.3,
+  envMapIntensity: 1.3,
 });
 
 const brightwork = new THREE.MeshStandardMaterial({
@@ -45,11 +45,40 @@ const headlightMaterial = new THREE.MeshStandardMaterial({
   emissiveIntensity: 2.2,
 });
 
-const taillightMaterial = new THREE.MeshStandardMaterial({
-  color: "#a81418",
-  emissive: "#ff1710",
-  emissiveIntensity: 0.54,
-});
+interface RearLampProps {
+  geometry: THREE.BufferGeometry;
+  local: boolean;
+}
+
+function RearLamps({ geometry, local }: RearLampProps) {
+  const lens = useRef<THREE.MeshStandardMaterial>(null);
+
+  useFrame((_, dt) => {
+    if (!local || !lens.current) {
+      return;
+    }
+
+    const braking = drivingTelemetry.braking;
+    lens.current.emissiveIntensity = THREE.MathUtils.damp(
+      lens.current.emissiveIntensity,
+      braking ? 1.6 : 0.26,
+      28,
+      dt,
+    );
+  });
+
+  return (
+    <mesh geometry={geometry}>
+      <meshStandardMaterial
+        ref={lens}
+        color="#af1315"
+        emissive="#ff1508"
+        emissiveIntensity={0.26}
+        roughness={0.23}
+      />
+    </mesh>
+  );
+}
 
 const tyreMaterial = new THREE.MeshStandardMaterial({
   color: "#111317",
@@ -63,9 +92,9 @@ const rimMaterial = new THREE.MeshStandardMaterial({
 });
 
 const topperMaterial = new THREE.MeshStandardMaterial({
-  color: "#ffad00",
-  emissive: "#ff7600",
-  emissiveIntensity: 0.88,
+  color: "#ffdf35",
+  emissive: "#ffb000",
+  emissiveIntensity: 0.48,
 });
 
 interface WheelProps {
@@ -91,6 +120,10 @@ function AnimatedWheel({ position, tyre, rim, radius, steerable }: WheelProps) {
   useFrame((_, dt) => {
     if (spin.current) {
       spin.current.rotation.x -= (wheelDrive.speed / radius) * dt;
+    }
+
+    if (steering.current) {
+      steering.current.position.y = position[1] - wheelDrive.heave;
     }
 
     if (steerable && steering.current) {
@@ -140,7 +173,7 @@ export function CarModel({
         metalness: 0.17,
         roughness: 0.24,
         clearcoat: 0.82,
-        clearcoatRoughness: 0.14,
+        clearcoatRoughness: 0.23,
       }),
     [color],
   );
@@ -151,15 +184,22 @@ export function CarModel({
 
   return (
     <>
-      <mesh geometry={geometry.body} material={bodyMaterial} castShadow />
+      <mesh geometry={geometry.body} material={bodyMaterial} castShadow receiveShadow />
       <mesh geometry={geometry.glass} material={kind === "taxi" ? cabGlass : glassMaterial} />
-      {lod !== "full" && <mesh geometry={geometry.fleetTrim} material={trimMaterial} />}
+      {lod !== "full" && (
+        <mesh geometry={geometry.fleetTrim} material={trimMaterial} receiveShadow />
+      )}
       {lod === "full" && (
         <>
-          <mesh geometry={geometry.bright} material={brightwork} />
-          <mesh geometry={geometry.trim} material={trimMaterial} />
+          {geometry.driver && (
+            <mesh geometry={geometry.driver} castShadow receiveShadow>
+              <meshStandardMaterial vertexColors roughness={0.8} />
+            </mesh>
+          )}
+          <mesh geometry={geometry.bright} material={brightwork} receiveShadow />
+          <mesh geometry={geometry.trim} material={trimMaterial} receiveShadow />
           <mesh geometry={geometry.headlights} material={headlightMaterial} />
-          <mesh geometry={geometry.taillights} material={taillightMaterial} />
+          <RearLamps geometry={geometry.taillights} local={animateWheels} />
           {kind === "taxi" && (
             <mesh geometry={geometry.topper} material={topperMaterial} castShadow />
           )}

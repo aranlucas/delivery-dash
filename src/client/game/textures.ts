@@ -1,3 +1,5 @@
+import { GRID_SIZE } from "../../shared/city";
+import { avenueName, streetName } from "./street-route";
 import * as THREE from "three";
 import { CROSSING_CENTER, CROSSING_WIDTH, HALF_STRIP, STRIP_DEPTH } from "./city/sidewalk";
 import { mulberry32 } from "../../shared/rng";
@@ -68,6 +70,8 @@ type FacadeStyle = {
   seed: number;
 };
 
+export const SUN_OFFSET = new THREE.Vector3(58, 112, -93);
+
 /** Shared by the sky and the car's reflections. Paint the cloud banks once at load. */
 export function makeHarborSky() {
   const [element, ctx] = canvas(2048);
@@ -76,9 +80,9 @@ export function makeHarborSky() {
   const rng = mulberry32(513);
   const sky = ctx.createLinearGradient(0, 0, 0, 512);
   sky.addColorStop(0, "#103b9e");
-  sky.addColorStop(0.36, "#0436cb");
-  sky.addColorStop(0.45, "#008aff");
-  sky.addColorStop(0.5, "#cbebff");
+  sky.addColorStop(0.36, "#1542a2");
+  sky.addColorStop(0.45, "#2674cf");
+  sky.addColorStop(0.5, "#bddeff");
   sky.addColorStop(0.51, "#f9e4c6");
   sky.addColorStop(0.57, "#53627b");
   sky.addColorStop(1, "#182139");
@@ -88,7 +92,7 @@ export function makeHarborSky() {
   for (let bank = 0; bank < 36; bank++) {
     const x = ((bank + rng()) * 1024) / 36;
     const y = 198 + rng() * 51;
-    const span = 9 + rng() * 27;
+    const span = 12 + rng() * 32;
 
     for (const offset of [-1024, 0, 1024]) {
       if (x + offset < -70 || x + offset > 1094) {
@@ -96,10 +100,10 @@ export function makeHarborSky() {
       }
 
       const fluff = mulberry32(bank);
-      const shade = ctx.createLinearGradient(0, y - span * 0.45, 0, y + 4);
+      const shade = ctx.createLinearGradient(0, y - span * 0.34, 0, y + 1);
       shade.addColorStop(0, "#fffdf1");
-      shade.addColorStop(0.56, "#eaf3ff");
-      shade.addColorStop(1, "#6598cf");
+      shade.addColorStop(0.6, "#e1efff");
+      shade.addColorStop(1, "#779ed4");
       ctx.fillStyle = shade;
       ctx.beginPath();
 
@@ -123,6 +127,20 @@ export function makeHarborSky() {
       ctx.fill();
     }
   }
+
+  // Match the warm solar halo in both the visible panorama and chrome reflections.
+  const azimuth = Math.atan2(SUN_OFFSET.z, SUN_OFFSET.x);
+  const elevation = Math.asin(SUN_OFFSET.y / SUN_OFFSET.length());
+  const sx = 512 + (azimuth * 512) / Math.PI;
+  const sy = 256 - (elevation * 512) / Math.PI;
+  const haze = ctx.createRadialGradient(sx, sy, 0, sx, sy, 156);
+  haze.addColorStop(0, "#fffdf0");
+  haze.addColorStop(0.055, "#fff6d9");
+  haze.addColorStop(0.17, "#ffebcb85");
+  haze.addColorStop(0.52, "#fff4de35");
+  haze.addColorStop(1, "#fff4de00");
+  ctx.fillStyle = haze;
+  ctx.fillRect(0, 0, 1024, 512);
 
   const texture = finish(element);
   texture.mapping = THREE.EquirectangularReflectionMapping;
@@ -380,7 +398,7 @@ export function makeAsphaltTexture() {
   const size = 512;
   const [element, ctx] = canvas(size);
   const rng = mulberry32(11);
-  ctx.fillStyle = "#433e3c";
+  ctx.fillStyle = "#646971";
   ctx.fillRect(0, 0, size, size);
 
   for (let i = 0; i < 14; i++) {
@@ -529,24 +547,51 @@ export function makeSidewalkTexture() {
 
 /** Mown grass for the park blocks: banded mowing stripes plus tuft noise. */
 export function makeGrassTexture() {
-  const size = 256;
+  const size = 1024;
   const [element, ctx] = canvas(size);
   const rng = mulberry32(29);
   ctx.fillStyle = "#4aa855";
   ctx.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 24; i++) {
     ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.06)" : "rgba(0,40,0,0.08)";
-    ctx.fillRect(0, (i * size) / 8, size, size / 8);
+    ctx.fillRect(0, (i * size) / 24, size, size / 24);
   }
 
-  for (let i = 0; i < 2200; i++) {
+  for (let i = 0; i < 35000; i++) {
     const green = 120 + Math.floor(rng() * 90);
     ctx.fillStyle = `rgba(${green * 0.45},${green},${green * 0.5},0.35)`;
     ctx.fillRect(rng() * size, rng() * size, 1.5, 2.5);
   }
 
-  return finish(element, 4);
+  // Two park shortcuts meet at a circular brick plaza.
+  for (const [width, color] of [
+    [144, "#927359"],
+    [134, "#efe0b7"],
+    [117, "#d4ae83"],
+  ] as const) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(size, size);
+    ctx.moveTo(size, 0);
+    ctx.lineTo(0, size);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, 98 + width / 2, 0, 2 * Math.PI);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  ctx.strokeStyle = "#f5d6ac";
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, 123, 0, Math.PI * 2);
+  ctx.stroke();
+  grain(ctx, rng, size, 48000, 0.17);
+
+  return finish(element);
 }
 
 /** One graphic per jump: warm hazard shoulders, grippy deck panels and clear launch arrows. */
@@ -697,6 +742,47 @@ export function makeTyreSmoke() {
     puff.addColorStop(1, "rgba(211,225,242,0)");
     ctx.fillStyle = puff;
     ctx.fillRect(x - 28, y - 28, 56, 56);
+  }
+
+  return finish(element);
+}
+
+/** Soft occlusion beneath the chassis where a directional shadow cannot reach. */
+export function makeChassisShadow() {
+  const [element, ctx] = canvas(128, 256);
+  ctx.filter = "blur(9px)";
+  ctx.fillStyle = "#080915";
+  ctx.beginPath();
+  ctx.roundRect(14, 19, 100, 218, 24);
+  ctx.fill();
+  const map = finish(element);
+  map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+
+  return map;
+}
+
+export function makeStreetSigns() {
+  const [element, ctx] = canvas(320, GRID_SIZE * 2 * 64);
+  ctx.font = "900 39px Arial, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  for (let i = 0; i < GRID_SIZE * 2; i++) {
+    const avenue = i >= GRID_SIZE;
+    const y = i * 64;
+    ctx.fillStyle = "#0c2336";
+    ctx.fillRect(0, y, 320, 64);
+    ctx.fillStyle = "#fcfcf4";
+    ctx.fillRect(3, y + 3, 314, 58);
+    ctx.fillStyle = avenue ? "#1052a1" : "#007554";
+    ctx.fillRect(6, y + 6, 308, 52);
+    ctx.fillStyle = "white";
+    ctx.fillText(
+      (avenue ? avenueName(i - GRID_SIZE) : streetName(i)).toUpperCase(),
+      160,
+      y + 33,
+      290,
+    );
   }
 
   return finish(element);

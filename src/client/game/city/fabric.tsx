@@ -53,7 +53,7 @@ function facadeMaterial(map: THREE.Texture, emissiveMap: THREE.Texture) {
     map,
     emissiveMap,
     emissive: new THREE.Color("#eff9ff"),
-    emissiveIntensity: 0.32,
+    emissiveIntensity: 0.16,
     roughness: 0.82,
   });
 
@@ -340,7 +340,7 @@ export function RoadMarkings({ city }: RoadMarkingsProps) {
   useInstances(mesh, dashes, PROP_DRAW_DISTANCE);
 
   return (
-    <instancedMesh ref={mesh} args={[undefined, undefined, dashes.length]}>
+    <instancedMesh ref={mesh} args={[undefined, undefined, dashes.length]} receiveShadow>
       <boxGeometry args={[1, 0.02, 1]} />
       <meshStandardMaterial color="#c9cdd3" roughness={0.8} />
     </instancedMesh>
@@ -554,7 +554,7 @@ export function Expressway({ city }: ExpresswayProps) {
         <boxGeometry />
         <meshStandardMaterial color="#e8ba53" roughness={0.76} />
       </instancedMesh>
-      <instancedMesh ref={paintMesh} args={[undefined, undefined, markings.length]}>
+      <instancedMesh ref={paintMesh} args={[undefined, undefined, markings.length]} receiveShadow>
         <boxGeometry />
         <meshStandardMaterial color="#ffedc4" roughness={0.88} />
       </instancedMesh>

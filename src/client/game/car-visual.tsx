@@ -4,7 +4,7 @@ import { CarModel, type CarLod } from "./car-model";
 import type { CarKind } from "./car-geometry";
 import { BoostFlames, DriftSmoke, RushTrails } from "./car-effects";
 
-const TAXI_YELLOW = "#ffb100";
+const TAXI_YELLOW = "#ffc000";
 
 // Mount the parcel on the boot, or on the roof where a hatch, wing or cargo bay occupies it.
 type ParcelPosition = [number, number, number];

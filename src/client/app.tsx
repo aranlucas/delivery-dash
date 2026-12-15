@@ -19,7 +19,6 @@ const GameSession = lazy(loadGameSession);
 function GameLoading() {
   return (
     <main className="arcade-menu">
-      <div className="menu-speed-lines" aria-hidden="true" />
       <output className="arcade-panel game-loading" aria-live="polite">
         <span>LOADING CITY</span>
         <strong>PREPARING THE STARTING GRID...</strong>

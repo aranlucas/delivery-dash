@@ -1,3 +1,4 @@
+import { Crowd } from "./city/crowd";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import type { Group } from "three";
@@ -60,6 +61,7 @@ export function City({ city, seed, software }: CityProps) {
       <BoostPads city={city} />
       <group ref={streetDetails}>
         <FleetCars city={city} />
+        <Crowd city={city} seed={seed} />
         <TrafficSignals />
         <StreetFurniture city={city} seed={seed} />
         <Greenery city={city} seed={seed} />
