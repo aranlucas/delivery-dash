@@ -27,8 +27,12 @@
     "test:live": "node scripts/ci-live.mjs"
   },
   "dependencies": {
+    "@fontsource/bangers": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
+    "ngraph.graph": "^20.1.2",
+    "ngraph.path": "^1.6.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0",

@@ -119,6 +119,7 @@ function useCarFleet(kind: CarKind, colors: string[]): CarFleet {
           ref={painted}
           args={[parts.painted, undefined, count]}
           castShadow
+          receiveShadow
           frustumCulled={false}
         >
           <meshStandardMaterial vertexColors roughness={0.34} metalness={0.32} />
@@ -133,6 +134,7 @@ function useCarFleet(kind: CarKind, colors: string[]): CarFleet {
           ref={trim}
           args={[parts.trim, undefined, count]}
           castShadow
+          receiveShadow
           frustumCulled={false}
         >
           <meshStandardMaterial color="#191d23" roughness={0.4} metalness={0.25} />

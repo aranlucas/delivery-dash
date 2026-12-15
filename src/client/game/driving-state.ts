@@ -13,13 +13,16 @@ export const ownPose: CarPose = { x: 0, y: CAR_ORIGIN_HEIGHT, z: 0, yaw: 0, spee
 /** Actual camera view azimuth, published by ChaseCamera for screen-space guidance. */
 export const cameraPose = { yaw: 0 };
 
-/** Signed forward speed from the own-car simulation, shared with wheel animation. */
-export const wheelDrive = { speed: 0 };
+/** World-space travel used to anticipate the cab even during a drift. */
+export const cabVelocity = { vx: 0, vz: 0 };
+
+/** Wheels counter the sprung body motion, keeping tyre contact at road height. */
+export const wheelDrive = { speed: 0, heave: 0 };
 
 export const RECOVERY_SECONDS = 1.6;
 
 /** UI and keyboard share one request; the frame loop owns the actual recovery. */
-export const drivingRequests = { recovery: 0 };
+export const drivingRequests = { recovery: 0, propDrag: 0 };
 
 export const requestCarRecovery = () => {
   drivingRequests.recovery++;
@@ -44,6 +47,7 @@ type DrivingTelemetry = {
   impactPulse: number;
   steer: number;
   throttle: number;
+  braking: boolean;
   boosting: boolean;
   airborne: boolean;
   /** Seconds since the wheels left the ground; 0 while grounded. */
@@ -76,6 +80,7 @@ const initialTelemetry: DrivingTelemetry = {
   impactPulse: 0,
   steer: 0,
   throttle: 0,
+  braking: false,
   boosting: false,
   airborne: false,
   airTime: 0,
@@ -90,6 +95,7 @@ const initialTelemetry: DrivingTelemetry = {
 export const drivingTelemetry: DrivingTelemetry = { ...initialTelemetry };
 
 export function resetTelemetry() {
+  drivingRequests.propDrag = 0;
   const { rewardSequence, recoverySequence } = drivingTelemetry;
   Object.assign(drivingTelemetry, initialTelemetry, { rewardSequence, recoverySequence });
 }
@@ -105,4 +111,36 @@ export function advanceDrivingTimers(dt: number) {
   drivingTelemetry.impactPulse = Math.max(0, drivingTelemetry.impactPulse - d * 2.8);
 
   return d;
+}
+
+/** World-space contact shared by the sound and spark emitters. */
+export const impact = { sequence: 0, x: 0, y: 0, z: 0, nx: 0, nz: 0, strength: 0, landing: false };
+
+export function reportImpact(
+  x: number,
+  y: number,
+  z: number,
+  nx: number,
+  nz: number,
+  speed: number,
+  landing = false,
+) {
+  const strength = Math.min(1, speed / 30);
+
+  if (
+    speed < 3 ||
+    (drivingTelemetry.impactPulse > 0.1 && strength < drivingTelemetry.impactPulse)
+  ) {
+    return;
+  }
+
+  drivingTelemetry.impactPulse = strength;
+  impact.x = x;
+  impact.y = y;
+  impact.z = z;
+  impact.nx = nx;
+  impact.nz = nz;
+  impact.strength = strength;
+  impact.landing = landing;
+  impact.sequence++;
 }

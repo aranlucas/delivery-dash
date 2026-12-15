@@ -1,7 +1,7 @@
 import { BOOST_MAX_SPEED } from "../../shared/vehicle";
 import { useEffect } from "react";
 import { useGameStore } from "../store";
-import { drivingTelemetry, ownPose } from "./driving-state";
+import { drivingTelemetry, impact, ownPose } from "./driving-state";
 
 function playRewardStinger(context: AudioContext, destination: AudioNode, tier: number) {
   const now = context.currentTime;
@@ -49,6 +49,15 @@ function startAudio(heardReward: number) {
   tire.connect(tireGain).connect(master);
   tire.start();
 
+  const noise = context.createBuffer(1, Math.floor(context.sampleRate * 0.32), context.sampleRate);
+  const samples = noise.getChannelData(0);
+
+  for (let i = 0; i < samples.length; i++) {
+    samples[i] = Math.random() * 2 - 1;
+  }
+
+  let heardImpact = impact.sequence;
+
   const timer = window.setInterval(() => {
     const now = context.currentTime;
     const speedRatio = Math.min(1, ownPose.speed / BOOST_MAX_SPEED);
@@ -66,6 +75,21 @@ function startAudio(heardReward: number) {
     engineGain.gain.setTargetAtTime(active ? 0.055 + speedRatio * 0.085 : 0, now, 0.08);
     tire.frequency.setTargetAtTime(360 + speedRatio * 190, now, 0.035);
     tireGain.gain.setTargetAtTime(drivingTelemetry.drifting ? 0.045 : 0, now, 0.035);
+
+    if (impact.sequence !== heardImpact && active) {
+      heardImpact = impact.sequence;
+      const source = context.createBufferSource();
+      source.buffer = noise;
+      const filter = context.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(impact.landing ? 320 : 1200 + impact.strength * 3700, now);
+      filter.frequency.exponentialRampToValueAtTime(105, now + 0.16);
+      const envelope = context.createGain();
+      envelope.gain.setValueAtTime(impact.strength * 1.5, now);
+      envelope.gain.exponentialRampToValueAtTime(0.001, now + 0.29);
+      source.connect(filter).connect(envelope).connect(master);
+      source.start(now);
+    }
 
     if (heardReward !== drivingTelemetry.rewardSequence) {
       heardReward = drivingTelemetry.rewardSequence;

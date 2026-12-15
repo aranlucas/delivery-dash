@@ -14,7 +14,7 @@ import { ChaseCamera } from "./chase-camera";
 import { CityViewCamera } from "./city-view-camera";
 import { ownPose } from "./driving-state";
 import { updateTraffic } from "./traffic";
-import { makeHarborSky } from "./textures";
+import { makeHarborSky, SUN_OFFSET } from "./textures";
 import { PerfProbe } from "../ui/perf-overlay";
 
 interface GameProps {
@@ -27,6 +27,10 @@ export function Game({ seed, city, orders }: GameProps) {
   return (
     <Canvas
       shadows="percentage"
+      onCreated={({ gl }) => {
+        gl.toneMapping = THREE.NeutralToneMapping;
+        gl.toneMappingExposure = 1.12;
+      }}
       camera={{ position: [0, 5.4, -10], fov: 62, near: 0.35, far: 6000 }}
       dpr={[1, 1.5]}
     >
@@ -39,6 +43,14 @@ interface SunProps {
   inspecting: boolean;
   shadows: boolean;
 }
+
+// Lock the light's projection to texels in its own view plane while following the cab.
+const shadowSize = 2048;
+const shadowRadius = 88;
+const texel = (2 * shadowRadius) / shadowSize;
+const sunAxis = SUN_OFFSET.clone().normalize();
+const sunRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), sunAxis).normalize();
+const sunUp = new THREE.Vector3().crossVectors(sunAxis, sunRight);
 
 /** The city outgrew a single static shadow frustum, so the sun rides along with the player. */
 function Sun({ inspecting, shadows }: SunProps) {
@@ -53,9 +65,13 @@ function Sun({ inspecting, shadows }: SunProps) {
     const x = focus?.x ?? ownPose.x;
     const z = focus?.z ?? ownPose.z;
 
-    target.position.set(x, 0, z);
+    const center = target.position.set(x, 0, z);
+    const u = center.dot(sunRight);
+    const v = center.dot(sunUp);
+    center.addScaledVector(sunRight, Math.round(u / texel) * texel - u);
+    center.addScaledVector(sunUp, Math.round(v / texel) * texel - v);
     target.updateMatrixWorld();
-    light.current?.position.set(x + 94, 104, z - 67);
+    light.current?.position.copy(center).add(SUN_OFFSET);
   });
 
   return (
@@ -64,18 +80,18 @@ function Sun({ inspecting, shadows }: SunProps) {
       <directionalLight
         ref={light}
         target={target}
-        position={[100, 128, -75]}
-        intensity={3.65}
-        color="#ffe3be"
+        position={SUN_OFFSET}
+        intensity={4.25}
+        color="#fff0d3"
         castShadow={shadows}
-        shadow-mapSize={[2048, 2048]}
-        shadow-radius={2.4}
-        shadow-bias={-0.00026}
-        shadow-normalBias={0.12}
-        shadow-camera-left={-115}
-        shadow-camera-right={115}
-        shadow-camera-top={115}
-        shadow-camera-bottom={-115}
+        shadow-mapSize={[shadowSize, shadowSize]}
+        shadow-radius={1.55}
+        shadow-bias={-0.00014}
+        shadow-normalBias={0.055}
+        shadow-camera-left={-shadowRadius}
+        shadow-camera-right={shadowRadius}
+        shadow-camera-top={shadowRadius}
+        shadow-camera-bottom={-shadowRadius}
         shadow-camera-far={460}
       />
     </>
@@ -127,9 +143,9 @@ function Scene({ seed, city, orders }: SceneProps) {
 
   return (
     <Suspense fallback={null}>
-      <Environment map={sky} background={software ? "only" : true} environmentIntensity={0.32} />
-      <fog attach="fog" args={["#b6e1f6", inspecting ? 4500 : 82, inspecting ? 5800 : 510]} />
-      <hemisphereLight intensity={1.32} color="#fff6ee" groundColor="#ffc99a" />
+      <Environment map={sky} background={software ? "only" : true} environmentIntensity={0.51} />
+      <fog attach="fog" args={["#a7cff4", inspecting ? 4500 : 65, inspecting ? 5800 : 460]} />
+      <hemisphereLight intensity={1.49} color="#badbff" groundColor="#d8bdac" />
       <Sun inspecting={inspecting} shadows={!software} />
       <City city={city} seed={seed} software={software} />
       <OwnCar

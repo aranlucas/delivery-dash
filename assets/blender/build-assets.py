@@ -92,7 +92,7 @@ def complete_specs():
     VEHICLES["taxi"] = {**base, "profile": [
         (0, .88, .06, .78), (.035, .95, .035, .86), (.12, .98, .035, .88),
         (.24, 1, .025, .9), (.5, 1, .025, .86), (.76, 1, .03, .83),
-        (.94, .94, .06, .67), (1, .84, .12, .56),
+        (.94, .98, .045, .78), (1, .91, .06, .725),
     ]}
     for name, partial in list(VEHICLES.items()):
         VEHICLES[name] = {**base, **partial}
@@ -397,16 +397,26 @@ def tyre(name, location, radius, width, collection, mat, segments=18):
 
 def rim(name, location, radius, width, collection, mat):
     """Recessed five-spoke rim, symmetric across the axle so one mesh serves all four corners."""
-    disc = cylinder(name, location, radius * 0.66, width * 0.62, collection, mat, 12, "x")
+    alloy = name.startswith("taxi_")
+    disc = cylinder(name, location, radius * (.18 if alloy else .66), width * 0.62, collection, mat, 12, "x")
     parts = [
         disc,
         cylinder(f"{name}_hub", location, radius * 0.2, width * 0.84, collection, mat, 8, "x"),
     ]
+    if alloy:
+        x, y, z = location
+        for side in [-1,1]:
+            bpy.ops.mesh.primitive_torus_add(major_radius=radius*.642, minor_radius=.026,
+                major_segments=32, minor_segments=6, rotation=(0,math.pi/2,0),
+                location=game_to_blender((x+side*width*.443,y,z)))
+            lip = bpy.context.object
+            move_to_collection(lip,collection)
+            parts.append(lip)
     for index in range(5):
         spoke = cube(
             f"{name}_spoke",
             location,
-            (width * 0.72, radius * 0.44, radius * 0.1),
+            (width*.81, radius*.52, radius*.14) if alloy else (width*.72, radius*.44, radius*.1),
             collection,
             mat,
         )
@@ -507,6 +517,79 @@ def bake_occlusion(parts, receivers, reach):
             shade.data[v.index].color = (value, value, value, 1)
 
 
+def cab_stripe(body, collection, mat):
+    """Project the checkers onto the loft, including the curved fender shoulders."""
+    mesh = body.data
+    tree = BVHTree.FromPolygons([v.co for v in mesh.vertices], [p.vertices[:] for p in mesh.polygons])
+    vertices, faces = [], []
+    for side in (-1, 1):
+        for column in range(40):
+            for row in range(2):
+                if (column + row) % 2:
+                    continue
+                for u in range(5):
+                    z = (column - 20 + u/4)*.12
+                    for v in range(5):
+                        y = .066 + (row + v/4)*.104 - max(0, z-1.95)*.125
+                        point = tree.ray_cast((side*2,-z,y),(-side,0,0),1)[0]
+                        vertices.append(None if point is None else (point.x+side*.011,-z,y))
+                        if u and v:
+                            k = len(vertices)-1
+                            quad = (k-6,k-5,k,k-1)
+                            if all(vertices[n] is not None for n in quad):
+                                faces.append(quad if side == 1 else quad[::-1])
+    stripe = bpy.data.meshes.new("cab livery")
+    stripe.from_pydata([v or (0,0,0) for v in vertices], [], faces)
+    stripe.materials.append(mat)
+    obj = bpy.data.objects.new("cab livery", stripe)
+    collection.objects.link(obj)
+    return obj
+
+
+def cab_driver(collection):
+    """One vertex-coloured mesh for the driver, shades and steering wheel."""
+    mat = material("Driver", (1,1,1))
+    shader = mat.node_tree.nodes.get("Principled BSDF")
+    colors = mat.node_tree.nodes.new("ShaderNodeVertexColor")
+    colors.layer_name = "Driver"
+    mat.node_tree.links.new(colors.outputs["Color"], shader.inputs["Base Color"])
+    pieces = []
+    def tint(obj, rgb):
+        layer = obj.data.color_attributes.new(name="Driver", type="BYTE_COLOR", domain="POINT")
+        for v in layer.data:
+            v.color = (*rgb,1)
+        pieces.append(obj)
+    def oval(label, center, size, rgb):
+        tint(sphere(label, center, 1, collection, mat, 12, 8, size), rgb)
+    coral, skin, ink = (1,.045,.008), (.91,.43,.19), (.025,.012,.028)
+    oval("shirt",(.51,.49,.44),(.26,.241,.18),coral)
+    oval("neck",(.51,.65,.45),(.09,.1,.09),skin)
+    oval("face",(.51,.756,.48),(.138,.155,.145),skin)
+    oval("hair",(.51,.817,.428),(.153,.125,.145),ink)
+    oval("quiff",(.51,.875,.536),(.16,.062,.087),ink)
+    oval("nose",(.51,.74,.618),(.026,.032,.036),skin)
+    oval("shades",(.51,.782,.597),(.145,.047,.036),ink)
+    oval("smile",(.51,.69,.603),(.053,.014,.012),(1,.96,.88))
+    for side in [-1,1]:
+        x = .51+side*.195
+        oval("sleeve",(x,.54,.49),(.101,.105,.144),coral)
+        tint(brace("forearm",(x,.49,.55),(x,.565,.756),.055,collection,mat),skin)
+        oval("hand",(x,.565,.756),(.06,.065,.064),skin)
+    bpy.ops.mesh.primitive_torus_add(major_radius=.196,minor_radius=.021,major_segments=24,
+        minor_segments=6,location=game_to_blender((.51,.524,.75)),rotation=(1.18,0,0))
+    wheel = bpy.context.object
+    move_to_collection(wheel,collection)
+    tint(wheel,ink)
+    # Pleated oxblood seats and a cream piping strip around the upper bolster.
+    for z, width, height in [(-.888,1.98,.6),(.101,1.94,.663)]:
+        tint(cube("bench",(0,height-.129,z),(width,.31,.206),collection,mat,.058),(.29,.031,.015))
+        tint(cube("piping",(0,height+.015,z),(width-.065,.028,.216),collection,mat,.012),(.98,.71,.3))
+        for n in range(-7,8):
+            tint(cube("pleat",(n*.122,height-.102,z-.102),(.107,.185,.024),collection,mat,.01),(.48,.055,.018))
+    driver = join("taxi_driver", pieces, mat)
+    return driver
+
+
 def build_vehicle(kind, spec, mats, display_x):
     collection = bpy.data.collections.new(f"Vehicle_{kind}")
     bpy.context.scene.collection.children.link(collection)
@@ -515,28 +598,36 @@ def build_vehicle(kind, spec, mats, display_x):
     # Each greenhouse has its own rake, belt height and roof footprint.
     # Belt Y, roof Y, lower rear/front, upper rear/front, roof half-width.
     belt, peak, rear, nose, upper_rear, upper_nose, half = {
-        "taxi": (.35, 1.05, -1.56, 1.52, -.94, .79, .965),
+        "taxi": (.35, 1.015, -1.56, 1.32, -.90, .65, .965),
         "sedan": (.23, .91, -1.7, 1.52, -.8, .69, .93),
         "hatch": (.38, 1.03, -1.84, 1.23, -1.5, .46, .945),
         "sports": (.11, .69, -1.57, 1.36, -.46, .54, .89),
         "van": (.32, 1.18, .62, 2.24, .74, 1.69, 1.12),
     }[kind]
     waist = spec["width"] * .45
-    glass = canopy(f"{kind}_glass", [
-        (belt-.13,waist-.02,rear,nose,.22),
-        (belt,waist,rear,nose,.21),
-        (peak-.1,half,upper_rear,upper_nose,.19),
-        (peak-.05,half-.035,upper_rear+.04,upper_nose-.04,.18),
-    ], collection, mats["glass"])
-    paint = [
-        coachwork("coachwork", spec, collection, mats["paint"]),
-        canopy("roof", [
-            (peak-.125, half+.025, upper_rear-.055, upper_nose+.055, .21),
-            (peak-.072, half+.02, upper_rear-.036, upper_nose+.04, .22),
-            (peak-.025, half-.04, upper_rear+.015, upper_nose-.03, .23),
-            (peak, half-.17, upper_rear+.16, upper_nose-.14, .21),
-        ], collection, mats["paint"]),
-    ]
+    if kind == "taxi":
+        # An open touring cab has only a windscreen, raked back toward the seats.
+        glass = canopy("taxi_glass", [
+            (belt, waist-.065, nose-.045, nose, .015),
+            (peak, half, upper_nose-.045, upper_nose, .015),
+        ], collection, mats["glass"])
+        paint = [coachwork("coachwork", spec, collection, mats["paint"])]
+    else:
+        glass = canopy(f"{kind}_glass", [
+            (belt-.13,waist-.02,rear,nose,.22),
+            (belt,waist,rear,nose,.21),
+            (peak-.1,half,upper_rear,upper_nose,.19),
+            (peak-.05,half-.035,upper_rear+.04,upper_nose-.04,.18),
+        ], collection, mats["glass"])
+        paint = [
+            coachwork("coachwork", spec, collection, mats["paint"]),
+            canopy("roof", [
+                (peak-.125, half+.025, upper_rear-.055, upper_nose+.055, .21),
+                (peak-.072, half+.02, upper_rear-.036, upper_nose+.04, .22),
+                (peak-.025, half-.04, upper_rear+.015, upper_nose-.03, .23),
+                (peak, half-.17, upper_rear+.16, upper_nose-.14, .21),
+            ], collection, mats["paint"]),
+        ]
     if kind == "van":
         paint.append(cube("cargo roof", (0,1.05,-.93), (2.48,.26,3.5), collection, mats["paint"], .12))
     mirror_z = nose-.28
@@ -544,10 +635,14 @@ def build_vehicle(kind, spec, mats, display_x):
     mirror_x = waist+.21
     trim_parts, bright = [], []
     for side in [-1,1]:
-        for start, end in [(rear,upper_rear), (nose,upper_nose)]:
-            paint.append(brace("raked pillar", (side*(waist-.056),belt-.045,start),
-                               (side*(half-.076), peak-.068,end), .083, collection, mats["paint"]))
-        if kind != "van":
+        if kind == "taxi":
+            bright.append(brace("windscreen upright", (side*1.06,belt,nose-.02),
+                                (side*half,peak,upper_nose-.02),.043,collection,mats["bright"]))
+        else:
+            for start, end in [(rear,upper_rear), (nose,upper_nose)]:
+                paint.append(brace("raked pillar", (side*(waist-.056),belt-.045,start),
+                                   (side*(half-.076), peak-.068,end), .083, collection, mats["paint"]))
+        if kind not in ("van", "taxi"):
             trim_parts.append(brace("window divider", (side*waist,belt,-.02),
                                     (side*half,peak-.1,-.02), .053, collection, mats["trim"]))
         bright.append(brace("belt moulding",(side*waist,belt,rear+.1),
@@ -556,15 +651,15 @@ def build_vehicle(kind, spec, mats, display_x):
         # Rolled boot lid and return at the outer edge catch the sun in chase view.
         paint.append(cube("boot lid", (0,.208,-2.574), (1.858,.148,.158), collection,mats["paint"],.048))
         trim_parts.append(cube("lid shadow",(0,.142,-2.629),(1.83,.018,.04),collection,mats["trim"],.008))
-        # A parcel shelf, seat backs and separate headrests behind smoke-tinted glass.
-        trim_parts.append(cube("parcel shelf",(0,.39,-1.23),(1.94,.077,.54),collection,mats["trim"],.035))
-        trim_parts.append(cube("dashboard",(0,.42,1.05),(1.88,.21,.55),collection,mats["trim"],.09))
+        bright.append(cube("windscreen header",(0,peak,upper_nose-.02),(2.01,.07,.085),collection,mats["bright"],.027))
+        trim_parts.append(cube("floor",(0,.387,-.11),(2.13,.055,2.35),collection,mats["trim"],.022))
+        trim_parts.append(cube("dashboard",(0,.423,1.025),(2.09,.18,.43),collection,mats["trim"],.067))
+        trim_parts.append(cube("folded hood",(0,.455,-1.14),(2.16,.145,.29),collection,mats["trim"],.062))
+        bright.append(cube("deck spine",(0,.381,-1.9),(.036,.028,1.17),collection,mats["bright"],.009))
+        bright.append(brace("aerial",(.996,.33,-1.94),(1.015,1.08,-2.09),.011,collection,mats["bright"]))
         for side in [-1,1]:
-            for z in [-.84,.19]:
-                trim_parts.append(cube("seat back",(side*.515,.439,z),(.77,.39,.32),collection,mats["trim"],.118))
-                trim_parts.append(cube("head rest",(side*.515,.718,z),(.422,.222,.217),collection,mats["trim"],.086))
-                for dx in [-.116,.116]:
-                    bright.append(cylinder("post",(side*.515+dx,.617,z),.021,.185,collection,mats["bright"],6))
+            paint.append(brace("hood ridge",(side*.81,.302,1.47),(side*.78,.257,2.35),.032,collection,mats["paint"]))
+            trim_parts.append(cube("door cap",(side*1.042,.395,-.06),(.109,.078,2.1),collection,mats["trim"],.031))
             bright.append(cube("mirror glass",(side*(mirror_x+.05),mirror_base+.1,mirror_z-.123),
                                (.188,.124,.024),collection,mats["bright"],.011))
     body = join(f"{kind}_body", paint, mats["paint"])
@@ -631,7 +726,7 @@ def build_vehicle(kind, spec, mats, display_x):
                     f"{kind}_door_handle",
                     (
                         side * (body_half_width(spec, handle_position) + 0.035),
-                        spec["sill"] + profile_top(spec, handle_position) * 0.68,
+                        -.035 if kind == "taxi" else spec["sill"] + profile_top(spec, handle_position) * 0.68,
                         -spec["length"] * 0.5 + handle_position * spec["length"],
                     ),
                     (0.075, 0.065, 0.28),
@@ -683,7 +778,7 @@ def build_vehicle(kind, spec, mats, display_x):
             ),
         ]
     )
-    if kind != "van":
+    if kind not in ("van", "taxi"):
         panel_position = .84
         trim_parts.append(
             cube(
@@ -700,35 +795,13 @@ def build_vehicle(kind, spec, mats, display_x):
             )
         )
     if spec["checkers"]:
-        cells = 8
-        start = spec["axle_inset"] + (arch_radius(spec) + 0.08) / spec["length"]
-        span = 1.0 - 2 * start
-        cell_length = spec["length"] * span / cells
-        for row, row_height in enumerate((0.3, 0.42)):
-            for index in range(cells):
-                if (index + row) % 2:
-                    continue
-                position = start + (index + 0.5) / cells * span
-                for side in (-1, 1):
-                    trim_parts.append(
-                        cube(
-                            f"{kind}_checker",
-                            (
-                                side * (body_half_width(spec, position) + 0.012),
-                                spec["sill"] + row_height,
-                                -spec["length"] * 0.5 + position * spec["length"],
-                            ),
-                            (0.04, 0.12, cell_length),
-                            collection,
-                            mats["trim"],
-                        )
-                    )
+        trim_parts.append(cab_stripe(body, collection, mats["trim"]))
     # The same silhouette details also go into the instanced traffic mesh.
     silhouette = []
     def detail(name, center, size):
         silhouette.append(cube(name, center, size, collection, mats["trim"]))
 
-    for layout, sign in ([(front, 1)] if kind == "taxi" else [(front, 1), (back, -1)]):
+    for layout, sign in ([] if kind == "taxi" else [(front, 1), (back, -1)]):
         for side in (-1, 1):
             detail("lamp surround", (side * layout["lamp_x"], spec["sill"] + layout["lamp_y"],
                    layout["z"] + sign * .015), (layout["lamp_width"] + .09, layout["lamp_height"] + .08, .08))
@@ -754,40 +827,42 @@ def build_vehicle(kind, spec, mats, display_x):
         detail("boot lip", (0, deck, rear_z+.27), (1.96, .07, .15))
 
     if kind == "taxi":
-        # Framed vertical tail stacks leave the boot in body colour. The thin dark
-        # reveal continues round the recessed plate and under the chrome belt.
+        # Recessed quad lamps, polished grille slats and full-width bumper blades.
+        trim_parts.append(cube("grille inset", (0,-.048,2.614), (2.18,.425,.1), collection,mats["trim"],.045))
+        for y in [-.197,-.123,-.049,.025,.099]:
+            bright.append(cube("grille slat",(0,y,2.677),(.89,.025,.038),collection,mats["bright"],.009))
+        bright.append(cube("grille spine",(0,-.05,2.698),(.046,.345,.036),collection,mats["bright"],.009))
+        for end in [-1,1]:
+            bright.append(cube("chrome bumper",(0,-.381,end*2.71),(2.39,.158,.161),collection,mats["bright"],.047))
+            trim_parts.append(cube("rub strip",(0,-.39,end*2.79),(2.25,.041,.027),collection,mats["trim"],.01))
+        trim_parts.append(cube("tail panel",(0,-.072,-2.623),(2.237,.443,.097),collection,mats["trim"],.046))
         trim_parts.append(cube("plate recess",(0,-.113,-2.638),(.786,.37,.11),collection,mats["trim"],.05))
         for side in [-1,1]:
-            x=side*1.013
-            bright.append(cube("lamp bezel",(x,-.035,-2.596),(.266,.585,.169),collection,mats["bright"],.052))
-            trim_parts.append(cube("gasket",(x,-.035,-2.659),(.247,.557,.079),collection,mats["trim"],.035))
-            trim_parts.append(cube("boot seam",(side*.645,-.092,-2.611),(.53,.021,.024),collection,mats["trim"]))
-            bright.append(cube("lower reveal",(side*.645,-.28,-2.61),(.53,.025,.024),collection,mats["bright"]))
-            trim_parts.append(brace("glass seal",(side*(waist-.163),belt-.01,rear-.022),
-                                    (side*(half-.167),peak-.115,upper_rear-.037),.032,collection,mats["trim"]))
+            for x in [.62,.952]:
+                bright.append(cylinder("lamp bezel",(side*x,-.045,2.677),.163,.076,collection,mats["bright"],24,"z"))
+                trim_parts.append(cylinder("lamp seal",(side*x,-.045,2.718),.141,.024,collection,mats["trim"],24,"z"))
+            for x in [.567,.907]:
+                bright.append(cylinder("tail bezel",(side*x,-.065,-2.677),.161,.068,collection,mats["bright"],24,"z"))
+                trim_parts.append(cylinder("tail gasket",(side*x,-.065,-2.712),.138,.016,collection,mats["trim"],24,"z"))
+            bright.append(cube("deck trim",(side*.58,.162,-2.669),(1.01,.035,.038),collection,mats["bright"],.01))
             bright.append(cylinder("tailpipe", (side*.7,-.555,-2.54), .103,.42,collection,mats["bright"],16,"z"))
             trim_parts.append(cylinder("exhaust bore",(side*.7,-.555,-2.758),.073,.025,collection,mats["trim"],16,"z"))
-            trim_parts.append(cube("bumper guard",(side*.46,-.406,-2.698),(.068,.19,.11),collection,mats["trim"],.025))
-            for i in range(8):
+            trim_parts.append(cube("bumper guard",(side*.46,-.396,-2.777),(.075,.22,.099),collection,mats["trim"],.025))
+            for i in range(11):
                 for j in range(2):
-                    x=side*(.848+.098*j)
+                    x=side*(.826+.098*j)
                     z=-2.43+i*.105
-                    y=spec["sill"]+profile_top(spec,.5+z/spec["length"])+.003-.01*j
+                    y=spec["sill"]+profile_top(spec,.5+z/spec["length"])+.006-.003*j
                     target,material = (trim_parts,"trim") if (i+j)%2 else (bright,"bright")
                     target.append(cube("flag inlay",(x,y,z),(.098,.017,.105),collection,mats[material]))
         bright.append(cube("enamel plate",(0,-.113,-2.695),(.684,.288,.048),collection,mats["bright"],.02))
         trim_parts.append(lettering("RUSH",(0,-.128,-2.727),.506,.149,collection,mats["trim"]))
         bright.append(cylinder("boot lock",(0,.071,-2.639),.044,.089,collection,mats["bright"],12,"z"))
-        trim_parts.append(cube("rear screen frame",(0,belt,rear-.018),(1.96,.042,.048),collection,mats["trim"],.012))
-        bright.append(cube("window lip",(0,belt-.019,rear-.049),(1.96,.012,.019),collection,mats["bright"]))
         trim_parts.append(cylinder("key slot",(0,.071,-2.69),.023,.014,collection,mats["trim"],8,"z"))
         for side in [-1,1]:
             bright.append(cylinder("plate screw",(side*.273,-.016,-2.723),.016,.014,collection,mats["bright"],8,"z"))
-        for t in (.30,.62):
-            trim_parts.append(cube("demister",(0,belt+(peak-.1-belt)*t,rear+(upper_rear-rear)*t-.005),
-                                   (1.68,.012,.014),collection,mats["trim"]))
-        detail("sign plinth", (0,peak+.036,-.1), (1.17,.074,.545))
-        trim_parts.append(cube("sign case",(0,peak+.21,-.1),(1.06,.33,.48),collection,mats["trim"],.055))
+        detail("meter base", (0,peak+.04,upper_nose), (.95,.07,.27))
+        trim_parts.append(cube("sign case",(0,peak+.193,upper_nose),(.87,.312,.215),collection,mats["trim"],.036))
 
     # Keep a low-detail set of wheel centres for parked cars and city traffic.
     hubs = join(f"{kind}_hubs", [
@@ -807,10 +882,12 @@ def build_vehicle(kind, spec, mats, display_x):
         direction = -1 if rear else 1
         output = []
         lamp = mats["tail" if rear else "head"]
-        if rear and kind == "taxi":
-            return join("taxi_taillights", [
-                cube("ruby lens",(x,y,-2.7),(.193,.14,.061),collection,lamp,.026)
-                for x in [-1.013,1.013] for y in [-.203,-.035,.133]
+        if kind == "taxi":
+            centers = [.567,.907] if rear else [.62,.952]
+            return join("taxi_taillights" if rear else "taxi_headlights", [
+                cylinder("lens",(side*x,-.065 if rear else -.045,-2.731 if rear else 2.739),
+                         .119,.037,collection,lamp,24,"z")
+                for side in [-1,1] for x in centers
             ], lamp)
         if rear and kind != "van":
             output.append(cube("high stop light", (0, deck + .055, back["z"] + .19),
@@ -851,6 +928,7 @@ def build_vehicle(kind, spec, mats, display_x):
                 spec["wheel_width"],
                 collection,
                 mats["tyre"],
+                segments=32 if kind == "taxi" else 18,
             )
         )
         wheels.append(
@@ -866,11 +944,10 @@ def build_vehicle(kind, spec, mats, display_x):
 
     if kind == "taxi":
         topper = join("taxi_topper", [
-            lettering("DASH",(0,peak+.215,-.1+sign*.247),.795,.192,collection,mats["topper"],sign<0)
+            lettering("TAXI",(0,peak+.193,upper_nose+sign*.115),.696,.212,collection,mats["topper"],sign<0)
             for sign in [-1,1]
-        ] + [cube("amber lens",(x,-.035,-2.735),(.142,.088,.025),collection,mats["topper"],.01)
-             for x in [-1.013,1.013]], mats["topper"])
-        fleet_parts.append(cube("fleet sign",(0,peak+.21,-.1),(1.06,.33,.48),collection,mats["trim"]))
+        ], mats["topper"])
+        fleet_parts.append(cube("fleet sign",(0,peak+.193,upper_nose),(.87,.312,.215),collection,mats["trim"]))
     else:
         topper = cube(
             f"{kind}_topper",
@@ -919,6 +996,8 @@ def build_vehicle(kind, spec, mats, display_x):
 
     bake_occlusion([body, glass, trim, chrome, *wheels], [body, chrome], .56)
     objects = [body, glass, trim, chrome, headlights, taillights, topper, fleet_trim, hubs, *wheels]
+    if kind == "taxi":
+        objects.append(cab_driver(collection))
     parent_all(parent, objects)
     parent.location.x = display_x
     return parent, objects

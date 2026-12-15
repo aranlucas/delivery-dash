@@ -6,7 +6,7 @@ import { CAR_ORIGIN_HEIGHT } from "../../shared/vehicle";
 
 // Public assets keep readable filenames, so bump this when Blender output changes. This also
 // invalidates drei's in-memory GLTF cache during development instead of showing stale geometry.
-const ASSET_REVISION = "coastal-fleet-5";
+const ASSET_REVISION = "coastal-fleet-6";
 
 const versioned = (path: string) => `${path}?v=${ASSET_REVISION}`;
 
@@ -66,6 +66,7 @@ function geometry(
 }
 
 type VehicleAsset = {
+  driver?: THREE.BufferGeometry;
   body: THREE.BufferGeometry;
   bright: THREE.BufferGeometry;
   hubs: THREE.BufferGeometry;
@@ -84,6 +85,7 @@ export function useVehicleAsset(kind: CarKind): VehicleAsset {
 
   return useMemo(
     () => ({
+      driver: kind === "taxi" ? geometry(nodes, "taxi_driver") : undefined,
       body: geometry(nodes, `${kind}_body`),
       bright: geometry(nodes, `${kind}_bright`),
       hubs: geometry(nodes, `${kind}_hubs`),

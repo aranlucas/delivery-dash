@@ -35,7 +35,9 @@ export function useInstances(
   ref: RefObject<THREE.InstancedMesh | null>,
   items: Instance[],
   drawDistance?: number,
+  trackSlots = false,
 ) {
+  const slots = useRef<Int32Array | undefined>(undefined);
   const table = useRef<InstanceTable | undefined>(undefined);
 
   useLayoutEffect(() => {
@@ -70,6 +72,8 @@ export function useInstances(
       }
     }
 
+    slots.current = trackSlots ? Int32Array.from(items, (_, i) => i) : undefined;
+
     mesh.count = items.length;
     mesh.instanceMatrix.needsUpdate = true;
 
@@ -90,7 +94,7 @@ export function useInstances(
           last: { x: Number.NaN, z: Number.NaN, radius: 0, time: -Infinity },
         }
       : undefined;
-  }, [ref, items, drawDistance]);
+  }, [ref, items, drawDistance, trackSlots]);
 
   useFrame(({ camera, clock }) => {
     const mesh = ref.current;
@@ -111,6 +115,8 @@ export function useInstances(
     const colors = mesh.instanceColor?.array;
     const limit = radius >= DRAW_EVERYTHING ? Infinity : radius * radius;
     let drawn = 0;
+    const visibleSlots = slots.current;
+    visibleSlots?.fill(-1);
 
     for (let index = 0; index < full.xs.length; index++) {
       const dx = full.xs[index] - x;
@@ -126,6 +132,10 @@ export function useInstances(
         colors.set(full.colors.subarray(index * 3, index * 3 + 3), drawn * 3);
       }
 
+      if (visibleSlots) {
+        visibleSlots[index] = drawn;
+      }
+
       drawn++;
     }
 
@@ -136,6 +146,8 @@ export function useInstances(
       mesh.instanceColor.needsUpdate = true;
     }
   });
+
+  return slots;
 }
 
 /** Box instance that exactly fills a solid AABB, so visuals and collision never disagree. */

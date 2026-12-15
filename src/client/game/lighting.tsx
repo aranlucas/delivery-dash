@@ -28,10 +28,10 @@ export function CityLighting() {
     pipeline.readBuffer.depthTexture = depthTexture;
     pipeline.readBuffer.samples = Math.min(4, gl.capabilities.maxSamples);
     const occlusion = new GTAOPass(scene, camera, 1, 1, { depthTexture });
-    occlusion.updateGtaoMaterial({ radius: 1.65, thickness: 0.65, samples: 12 });
+    occlusion.updateGtaoMaterial({ radius: 1.25, thickness: 0.48, samples: 12 });
     occlusion.updatePdMaterial({ radius: 5, samples: 8 });
-    occlusion.blendIntensity = 0.85;
-    const bloom = new UnrealBloomPass(new Vector2(1, 1), 0.245, 0.33, 1.08);
+    occlusion.blendIntensity = 0.74;
+    const bloom = new UnrealBloomPass(new Vector2(1, 1), 0.15, 0.24, 1.3);
     pipeline.addPass(new RenderPass(scene, camera));
     pipeline.addPass(occlusion);
     pipeline.addPass(bloom);

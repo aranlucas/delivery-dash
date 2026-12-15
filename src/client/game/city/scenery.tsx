@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import { ownPose, drivingRequests, reportImpact, cabVelocity } from "../driving-state";
+import { CAR_ORIGIN_HEIGHT } from "../../../shared/vehicle";
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
 import {
   BLOCK_SIZE,
@@ -13,8 +16,8 @@ import {
   type Pos2,
 } from "../../../shared/city";
 import { mulberry32 } from "../../../shared/rng";
-import { CROSSING_CENTER, CROSSING_WIDTH, WALK_HEIGHT } from "./sidewalk";
-import { makeFestivalBanner } from "../textures";
+import { CROSSING_CENTER, CROSSING_WIDTH, WALK_HEIGHT, sidewalkHeight } from "./sidewalk";
+import { makeFestivalBanner, makeStreetSigns } from "../textures";
 import { useStreetPropAssets } from "../model-assets";
 import { PROP_DRAW_DISTANCE, TREE_DRAW_DISTANCE, useInstances, type Instance } from "./instances";
 
@@ -35,7 +38,12 @@ export function PalmTrees({ city, seed }: PalmTreesProps) {
 
     for (const [x, z] of city.parks) {
       for (let i = 0; i < 3; i++) {
-        spots.push([x + (rng() - 0.5) * 23, z + (rng() - 0.5) * 23]);
+        const dx = (rng() - 0.5) * 23;
+        const dz = (rng() - 0.5) * 23;
+
+        if (Math.abs(Math.abs(dx) - Math.abs(dz)) > 4) {
+          spots.push([x + dx, z + dz]);
+        }
       }
     }
 
@@ -96,6 +104,7 @@ export function PalmTrees({ city, seed }: PalmTreesProps) {
         ref={trunkMesh}
         args={[palmTrunk, undefined, trunkInstances.length]}
         castShadow
+        receiveShadow
       >
         <meshStandardMaterial vertexColors color="#8e542d" roughness={0.96} />
       </instancedMesh>
@@ -103,6 +112,7 @@ export function PalmTrees({ city, seed }: PalmTreesProps) {
         ref={frondMesh}
         args={[palmFrond, undefined, frondInstances.length]}
         castShadow
+        receiveShadow
       >
         <meshStandardMaterial vertexColors roughness={0.88} flatShading side={THREE.DoubleSide} />
       </instancedMesh>
@@ -137,7 +147,12 @@ export function Greenery({ city, seed }: GreeneryProps) {
 
     for (const [px, pz] of city.parks) {
       for (let n = 0; n < 8; n++) {
-        put(px + (rng() - 0.5) * (BLOCK_SIZE - 8), pz + (rng() - 0.5) * (BLOCK_SIZE - 8));
+        const dx = (rng() - 0.5) * (BLOCK_SIZE - 8);
+        const dz = (rng() - 0.5) * (BLOCK_SIZE - 8);
+
+        if (Math.abs(Math.abs(dx) - Math.abs(dz)) > 4) {
+          put(px + dx, pz + dz);
+        }
       }
     }
 
@@ -163,13 +178,19 @@ export function Greenery({ city, seed }: GreeneryProps) {
 
   return (
     <>
-      <instancedMesh ref={trunkMesh} args={[treeWood, undefined, trunkInstances.length]} castShadow>
+      <instancedMesh
+        ref={trunkMesh}
+        args={[treeWood, undefined, trunkInstances.length]}
+        castShadow
+        receiveShadow
+      >
         <meshStandardMaterial color="#5d4630" roughness={1} />
       </instancedMesh>
       <instancedMesh
         ref={canopyMesh}
         args={[treeLeaves, undefined, canopyInstances.length]}
         castShadow
+        receiveShadow
       >
         <meshStandardMaterial vertexColors roughness={0.9} />
       </instancedMesh>
@@ -247,6 +268,7 @@ export function StreetLights({ city }: StreetLightsProps) {
         ref={poleMesh}
         args={[poleGeometry, undefined, poleInstances.length]}
         castShadow
+        receiveShadow
       >
         <meshStandardMaterial color="#3a3f46" metalness={0.6} roughness={0.5} />
       </instancedMesh>
@@ -255,6 +277,76 @@ export function StreetLights({ city }: StreetLightsProps) {
       </instancedMesh>
     </>
   );
+}
+
+const signalOffset = ROAD_WIDTH / 2 + 1.1;
+
+/** Readable from either approach. Each face selects a row in one sign atlas. */
+function StreetSigns() {
+  const mesh = useRef<THREE.InstancedMesh>(null);
+
+  const signs = useMemo(() => {
+    const items: Instance[] = [];
+    const rows: number[] = [];
+
+    for (let gx = 0; gx < GRID_SIZE; gx++) {
+      for (let gz = 0; gz < GRID_SIZE; gz++) {
+        const x = roadCenter(gx);
+        const z = roadCenter(gz);
+
+        if (zoneAt(x, z, 8)) {
+          continue;
+        }
+
+        for (const side of [-1, 1]) {
+          const px = x + side * signalOffset;
+          const pz = z - side * signalOffset;
+          items.push(
+            {
+              pos: [px - side * 1.12, 4.18, pz - side * 0.12],
+              rotY: side > 0 ? Math.PI : 0,
+            },
+            {
+              pos: [px + side * 0.12, 3.42, pz + side * 1.12],
+              rotY: (side * Math.PI) / 2,
+            },
+          );
+          rows.push(gz, GRID_SIZE + gx);
+        }
+      }
+    }
+
+    const geometry = new THREE.PlaneGeometry(3.35, 0.68);
+    geometry.setAttribute(
+      "streetRow",
+      new THREE.InstancedBufferAttribute(new Float32Array(rows), 1),
+    );
+    const map = makeStreetSigns();
+    const material = new THREE.MeshBasicMaterial({ map });
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute float streetRow;")
+        .replace(
+          "#include <uv_vertex>",
+          `#include <uv_vertex>
+    vMapUv.y=1.0-(streetRow+1.0-vMapUv.y)/${(GRID_SIZE * 2).toFixed(1)};`,
+        );
+    };
+
+    return { geometry, material, items, map };
+  }, []);
+
+  useEffect(
+    () => () => {
+      signs.material.dispose();
+      signs.map.dispose();
+      signs.geometry.dispose();
+    },
+    [signs],
+  );
+  useInstances(mesh, signs.items);
+
+  return <instancedMesh ref={mesh} args={[signs.geometry, signs.material, signs.items.length]} />;
 }
 
 /** Signals face the traffic they hold: one head per axis, lit green for through traffic. */
@@ -272,7 +364,7 @@ export function TrafficSignals() {
     const red: Instance[] = [];
     const dark: Instance[] = [];
 
-    const edge = ROAD_WIDTH / 2 + 1.1;
+    const edge = signalOffset;
     const LAMP_Y = { red: 6.15, amber: 5.6, green: 5.05 };
 
     for (let gx = 0; gx < GRID_SIZE; gx++) {
@@ -339,6 +431,7 @@ export function TrafficSignals() {
 
   return (
     <>
+      <StreetSigns />
       <instancedMesh ref={poleMesh} args={[undefined, undefined, poleInstances.length]}>
         <boxGeometry />
         <meshStandardMaterial color="#2c3138" metalness={0.5} roughness={0.6} />
@@ -366,6 +459,114 @@ export function TrafficSignals() {
 interface StreetFurnitureProps {
   city: CityData;
   seed: number;
+}
+
+interface PropMotion {
+  launch: Float64Array;
+  bearing: Float32Array;
+  speed: Float32Array;
+  transform: THREE.Object3D;
+}
+
+/** Keep impact motion keyed to the original prop even when distance culling repacks the mesh. */
+function useBreakawayProps(
+  ref: RefObject<THREE.InstancedMesh | null>,
+  items: Instance[],
+  radius: number,
+) {
+  const motion = useRef<PropMotion | null>(null);
+
+  useLayoutEffect(() => {
+    motion.current = {
+      launch: new Float64Array(items.length).fill(-1),
+      bearing: new Float32Array(items.length),
+      speed: new Float32Array(items.length),
+      transform: new THREE.Object3D(),
+    };
+  }, [items]);
+
+  const packed = useInstances(ref, items, PROP_DRAW_DISTANCE, true);
+
+  useFrame(({ clock }) => {
+    const mesh = ref.current;
+    const slots = packed.current;
+
+    if (!mesh || !slots || !motion.current) {
+      return;
+    }
+
+    const { transform, launch, bearing, speed } = motion.current;
+    const sin = Math.sin(ownPose.yaw);
+    const cos = Math.cos(ownPose.yaw);
+    const now = clock.elapsedTime;
+
+    for (let i = 0; i < items.length; i++) {
+      const slot = slots[i];
+
+      if (slot < 0) {
+        continue;
+      }
+
+      const prop = items[i];
+      const [x, y, z] = prop.pos;
+      const dx = x - ownPose.x;
+      const dz = z - ownPose.z;
+
+      if (launch[i] < 0) {
+        if (
+          ownPose.speed < 1 ||
+          ownPose.y > CAR_ORIGIN_HEIGHT + y + 0.85 ||
+          Math.abs(dx * cos - dz * sin) > 1.24 + radius ||
+          Math.abs(dx * sin + dz * cos) > 2.55 + radius
+        ) {
+          continue;
+        }
+
+        launch[i] = now;
+        bearing[i] = Math.atan2(cabVelocity.vx + dx * 2, cabVelocity.vz + dz * 2);
+        speed[i] = Math.min(12, 3 + ownPose.speed * 0.28);
+        drivingRequests.propDrag = Math.min(0.22, drivingRequests.propDrag + 0.045);
+        reportImpact(
+          x,
+          y + 0.6,
+          z,
+          -Math.sin(bearing[i]),
+          -Math.cos(bearing[i]),
+          ownPose.speed * 0.48,
+        );
+      }
+
+      const elapsed = now - launch[i];
+
+      if (elapsed > 6 && dx * dx + dz * dz > 45 * 45) {
+        launch[i] = -1;
+        transform.position.set(x, y, z);
+        transform.rotation.set(0, prop.rotY ?? 0, 0);
+      } else {
+        const time = Math.min(1, elapsed);
+        const travel = time * (1.4 - 0.6 * time) * speed[i];
+        const px = x + Math.sin(bearing[i]) * travel;
+        const pz = z + Math.cos(bearing[i]) * travel;
+        const bounce = 4 * time * (1 - time) * speed[i] * 0.24;
+        const angle = Math.PI * 2.5 * time;
+        transform.position.set(
+          px,
+          sidewalkHeight(px, pz) + bounce + radius * 0.65 * Math.abs(Math.sin(angle)),
+          pz,
+        );
+        transform.rotation.set(
+          angle,
+          (prop.rotY ?? 0) + time * (bearing[i] - (prop.rotY ?? 0)),
+          0,
+          "YXZ",
+        );
+      }
+
+      transform.updateMatrix();
+      mesh.setMatrixAt(slot, transform.matrix);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  });
 }
 
 /** Kerbside clutter: hydrants, bins and benches spread along the sidewalks. */
@@ -430,9 +631,9 @@ export function StreetFurniture({ city, seed }: StreetFurnitureProps) {
   const binMesh = useRef<THREE.InstancedMesh>(null);
   const benchMesh = useRef<THREE.InstancedMesh>(null);
 
-  useInstances(hydrantMesh, hydrantInstances, PROP_DRAW_DISTANCE);
-  useInstances(binMesh, binInstances, PROP_DRAW_DISTANCE);
-  useInstances(benchMesh, benchInstances, PROP_DRAW_DISTANCE);
+  useBreakawayProps(hydrantMesh, hydrantInstances, 0.28);
+  useBreakawayProps(binMesh, binInstances, 0.4);
+  useBreakawayProps(benchMesh, benchInstances, 0.8);
 
   return (
     <>
@@ -440,16 +641,23 @@ export function StreetFurniture({ city, seed }: StreetFurnitureProps) {
         ref={hydrantMesh}
         args={[hydrantGeometry, undefined, hydrantInstances.length]}
         castShadow
+        receiveShadow
       >
         <meshStandardMaterial vertexColors color="#d43a2a" roughness={0.7} />
       </instancedMesh>
-      <instancedMesh ref={binMesh} args={[binGeometry, undefined, binInstances.length]} castShadow>
+      <instancedMesh
+        ref={binMesh}
+        args={[binGeometry, undefined, binInstances.length]}
+        castShadow
+        receiveShadow
+      >
         <meshStandardMaterial vertexColors color="#2f3a34" roughness={0.9} />
       </instancedMesh>
       <instancedMesh
         ref={benchMesh}
         args={[benchGeometry, undefined, benchInstances.length]}
         castShadow
+        receiveShadow
       >
         <meshStandardMaterial vertexColors color="#8a5a33" roughness={0.95} />
       </instancedMesh>
@@ -531,6 +739,7 @@ export function Rooftops({ city, seed }: RooftopsProps) {
         ref={hutMesh}
         args={[undefined, undefined, Math.max(1, hutInstances.length)]}
         castShadow
+        receiveShadow
       >
         <boxGeometry />
         <meshStandardMaterial color="#9aa1a8" roughness={0.9} />
@@ -539,6 +748,7 @@ export function Rooftops({ city, seed }: RooftopsProps) {
         ref={tankMesh}
         args={[undefined, undefined, Math.max(1, tankInstances.length)]}
         castShadow
+        receiveShadow
       >
         <latheGeometry args={[tankProfile, 10]} />
         <meshStandardMaterial color="#7d5a3c" roughness={0.95} />

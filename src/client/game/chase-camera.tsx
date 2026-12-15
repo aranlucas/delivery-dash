@@ -77,6 +77,8 @@ function obstructed(x: number, y: number, z: number, grid: SpatialGrid, ramps: R
 export function ChaseCamera({ grid, ramps }: ChaseCameraProps) {
   const cameraYaw = useRef(ownPose.yaw);
   const roll = useRef(0);
+  const previousX = useRef(ownPose.x);
+  const previousZ = useRef(ownPose.z);
   const recoverySequence = useRef(drivingTelemetry.recoverySequence);
   const initialized = useRef(false);
 
@@ -98,9 +100,9 @@ export function ChaseCamera({ grid, ramps }: ChaseCameraProps) {
     const yawLag = 1 - Math.exp(-d * (4.2 + speedRatio * 1.8));
     cameraYaw.current += shortestAngle(cameraYaw.current, ownPose.yaw) * yawLag;
 
-    const distance = 8.15 + speedRatio * 0.88;
+    const distance = 7.95 + speedRatio * 0.35;
     // Airborne the camera hangs back and higher so the landing stays in frame.
-    const height = ownPose.y + 3.15 + speedRatio * 0.75 + (drivingTelemetry.airborne ? 1.4 : 0);
+    const height = ownPose.y + 2.68 + speedRatio * 0.37 + (drivingTelemetry.airborne ? 1.4 : 0);
     desired.set(
       ownPose.x - Math.sin(cameraYaw.current) * distance,
       height,
@@ -145,21 +147,28 @@ export function ChaseCamera({ grid, ramps }: ChaseCameraProps) {
     if (recovered) {
       camera.position.copy(desired);
     } else {
+      // Follow horizontal travel immediately. Smooth the boom around the car so
+      // speed and frame rate don't change the apparent length of the boom.
+      camera.position.x += ownPose.x - previousX.current;
+      camera.position.z += ownPose.z - previousZ.current;
       camera.position.lerp(desired, 1 - Math.exp(-d * (7.5 + speedRatio * 7.5)));
     }
+
+    previousX.current = ownPose.x;
+    previousZ.current = ownPose.z;
 
     // A close camera aims at the body; looking far up the road would crop the rear of the car.
     const openView = THREE.MathUtils.smoothstep(safeT, 0.6, 1);
 
     const lookAhead = THREE.MathUtils.lerp(
       -Math.min(0.8, distance * safeT * 0.2),
-      7 + speedRatio * 5.5,
+      5.4 + speedRatio * 2.3,
       openView,
     );
 
     look.set(
       ownPose.x + Math.sin(ownPose.yaw) * lookAhead,
-      ownPose.y + THREE.MathUtils.lerp(0.15, 0.55 + speedRatio * 0.42, openView),
+      ownPose.y + THREE.MathUtils.lerp(0.15, 0.13 + speedRatio * 0.16, openView),
       ownPose.z + Math.cos(ownPose.yaw) * lookAhead,
     );
     camera.lookAt(look);
@@ -181,7 +190,7 @@ export function ChaseCamera({ grid, ramps }: ChaseCameraProps) {
     }
 
     const targetFov =
-      62 + speedRatio * 11 + (drivingTelemetry.boosting || drivingTelemetry.padPulse > 0 ? 4 : 0);
+      58 + speedRatio * 9 + (drivingTelemetry.boosting || drivingTelemetry.padPulse > 0 ? 4 : 0);
 
     perspective.fov = recovered
       ? targetFov

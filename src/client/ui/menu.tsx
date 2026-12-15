@@ -38,46 +38,13 @@ export function Menu({ onGameIntent }: MenuProps) {
 
   return (
     <main className="arcade-menu">
-      <div className="menu-speed-lines" aria-hidden="true" />
-      <div className="menu-road" aria-hidden="true" />
       <section className="menu-shell">
         <h1 className="arcade-logo" aria-label="Dash Rush">
           <span>DASH</span>
           <strong>RUSH</strong>
-          <small>ONE CITY. FOUR WAYS TO PLAY.</small>
         </h1>
 
-        <section className="control-strip" aria-label="Keyboard driving controls">
-          <p id="driving-requirements" className="keyboard-note">
-            Keyboard required · WASD or arrows to drive
-          </p>
-          <ul className="control-keys">
-            <li>
-              <kbd>WASD</kbd> DRIVE
-            </li>
-            <li>
-              <kbd>SPACE</kbd> DRIFT · RELEASE TO RUSH
-            </li>
-            <li>
-              <kbd>SHIFT</kbd> BOOST
-            </li>
-            <li>
-              <kbd>E</kbd> HOP · AT A LIP TO OLLIE
-            </li>
-            <li>
-              <kbd>SPACE</kbd>/<kbd>SHIFT</kbd> + STEER IN AIR · TRICKS
-            </li>
-            <li>
-              <kbd>R</kbd> RESET CAR
-            </li>
-          </ul>
-        </section>
-
-        <div
-          className="start-panel arcade-panel"
-          onPointerEnter={onGameIntent}
-          onFocusCapture={onGameIntent}
-        >
+        <div className="start-panel" onPointerEnter={onGameIntent} onFocusCapture={onGameIntent}>
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -97,7 +64,7 @@ export function Menu({ onGameIntent }: MenuProps) {
               disabled={connecting}
             />
             <fieldset className="mode-picker" disabled={connecting}>
-              <legend>CHOOSE YOUR MODE</legend>
+              <legend>SELECT MODE</legend>
               <div className="mode-options">
                 {GAME_MODE_IDS.map((id, index) => (
                   <label
@@ -137,7 +104,7 @@ export function Menu({ onGameIntent }: MenuProps) {
             </button>
           </form>
           <div className="join-divider">
-            <span>JOIN A CREW · PLAY THEIR MODE</span>
+            <span>JOIN A CREW</span>
           </div>
           <form
             className="join-row"
@@ -171,7 +138,7 @@ export function Menu({ onGameIntent }: MenuProps) {
                     .slice(0, 4),
                 )
               }
-              placeholder="ABCD"
+              placeholder="ROOM CODE"
               inputMode="text"
             />
             <button
@@ -188,6 +155,31 @@ export function Menu({ onGameIntent }: MenuProps) {
             </p>
           ) : null}
         </div>
+        <section className="control-strip" aria-label="Keyboard driving controls">
+          <p id="driving-requirements" className="keyboard-note">
+            Keyboard required · WASD or arrows to drive
+          </p>
+          <ul className="control-keys">
+            <li>
+              <kbd>WASD</kbd> DRIVE
+            </li>
+            <li>
+              <kbd>SPACE</kbd> DRIFT · RELEASE TO RUSH
+            </li>
+            <li>
+              <kbd>SHIFT</kbd> BOOST
+            </li>
+            <li>
+              <kbd>E</kbd> HOP · OLLIE AT LIP
+            </li>
+            <li>
+              <kbd>SPACE</kbd>/<kbd>SHIFT</kbd> + STEER IN AIR · TRICKS
+            </li>
+            <li>
+              <kbd>R</kbd> RESET
+            </li>
+          </ul>
+        </section>
       </section>
     </main>
   );

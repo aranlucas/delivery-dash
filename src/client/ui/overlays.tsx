@@ -19,6 +19,7 @@ import {
   type Order,
   type Place,
 } from "../../shared/city";
+import { streetRoute, streetName, avenueName } from "../game/street-route";
 import { relativeBearing } from "../../shared/nav";
 import { MAX_DRIFT_CHARGE } from "../game/arcade-rewards";
 import { MAX_DRAFT, SLINGSHOT_MIN_DRAFT } from "../game/slipstream";
@@ -93,10 +94,10 @@ export function Lobby() {
   );
 }
 
-const MINIMAP_SIZE = 190;
+const COMPACT_SIZE = 190;
 
 /** Metres of city the minimap shows. The island outgrew a whole-map view, so it follows the car. */
-const MINIMAP_SPAN = 520;
+const LOCAL_SPAN = 320;
 
 interface MinimapProps {
   city: City;
@@ -112,8 +113,184 @@ interface HudProps {
 
 const EMPTY_ORDERS: Order[] = [];
 
+function drawCityPlan(
+  context: CanvasRenderingContext2D,
+  city: City,
+  mapX: (x: number) => number,
+  mapZ: (z: number) => number,
+  scale: number,
+  size: number,
+  expanded: boolean,
+) {
+  context.fillStyle = "#0b759a";
+  context.fillRect(0, 0, size, size);
+  context.fillStyle = "#192334";
+  context.fillRect(
+    mapX(-WORLD_HALF),
+    mapZ(-WORLD_HALF),
+    WORLD_HALF * 2 * scale,
+    WORLD_HALF * 2 * scale,
+  );
+
+  context.fillStyle = "#324054";
+
+  for (const building of city.buildings) {
+    const px = mapX(building.x);
+    const pz = mapZ(building.z);
+
+    if (px < -20 || pz < -20 || px > size + 20 || pz > size + 20) {
+      continue;
+    }
+
+    context.fillRect(
+      px - (building.w * scale) / 2,
+      pz - (building.d * scale) / 2,
+      building.w * scale,
+      building.d * scale,
+    );
+  }
+
+  const block = BLOCK_SIZE * scale;
+  context.fillStyle = "#347653";
+
+  for (const [x, z] of city.parks) {
+    const px = mapX(x);
+    const pz = mapZ(z);
+
+    context.fillRect(px - block / 2, pz - block / 2, block, block);
+  }
+
+  context.strokeStyle = "#708091";
+  context.lineWidth = Math.max(1.4, ROAD_WIDTH * scale);
+  context.beginPath();
+
+  for (let i = 0; i < GRID_SIZE; i++) {
+    const cx = mapX(roadCenter(i));
+    const cz = mapZ(roadCenter(i));
+    context.moveTo(cx, mapZ(-WORLD_HALF));
+    context.lineTo(cx, mapZ(WORLD_HALF));
+    context.moveTo(mapX(-WORLD_HALF), cz);
+    context.lineTo(mapX(WORLD_HALF), cz);
+  }
+
+  context.stroke();
+
+  for (const zone of CITY_ZONES) {
+    const x = mapX(zone.x);
+    const z = mapZ(zone.z);
+    const half = zone.half * scale;
+
+    context.globalAlpha = 0.3;
+    context.fillStyle = zone.color;
+    context.fillRect(x - half, z - half, half * 2, half * 2);
+    context.globalAlpha = 1;
+    context.strokeStyle = zone.color;
+    context.lineWidth = 1;
+    context.strokeRect(x - half, z - half, half * 2, half * 2);
+    context.fillStyle = zone.color;
+    context.font = "bold 8px sans-serif";
+    context.textAlign = "center";
+    context.fillText(zone.id === "stunt" ? "JUMP" : zone.name.split(" ")[0], x, z + 3);
+  }
+
+  context.strokeStyle = "#ff9d33";
+  context.lineWidth = 3;
+  context.beginPath();
+
+  for (const deck of city.decks) {
+    const alongX = deck.maxX - deck.minX > deck.maxZ - deck.minZ;
+
+    const midX = (deck.minX + deck.maxX) / 2;
+    const midZ = (deck.minZ + deck.maxZ) / 2;
+
+    const ax = mapX(alongX ? deck.minX : midX);
+    const az = mapZ(alongX ? midZ : deck.minZ);
+    const bx = mapX(alongX ? deck.maxX : midX);
+    const bz = mapZ(alongX ? midZ : deck.maxZ);
+
+    context.moveTo(ax, az);
+    context.lineTo(bx, bz);
+  }
+
+  for (const ramp of city.ramps) {
+    if (ramp.kind !== "grade") {
+      continue;
+    }
+
+    const dx = (Math.sin(ramp.yaw) * ramp.length) / 2;
+    const dz = (Math.cos(ramp.yaw) * ramp.length) / 2;
+    context.moveTo(mapX(ramp.x - dx), mapZ(ramp.z - dz));
+    context.lineTo(mapX(ramp.x + dx), mapZ(ramp.z + dz));
+  }
+
+  context.stroke();
+
+  context.fillStyle = "#ffd400";
+
+  for (const ramp of city.ramps) {
+    if (ramp.kind !== "kicker") {
+      continue;
+    }
+
+    const px = mapX(ramp.x);
+    const pz = mapZ(ramp.z);
+    const markerSize = ramp.launch ? 5 : 3.2;
+
+    context.fillRect(px - markerSize / 2, pz - markerSize / 2, markerSize, markerSize);
+  }
+
+  context.fillStyle = "#54e6f2";
+
+  for (const pad of city.boostPads) {
+    const px = mapX(pad.x);
+    const pz = mapZ(pad.z);
+
+    const dx = Math.sin(pad.yaw);
+    const dz = Math.cos(pad.yaw);
+
+    context.beginPath();
+    context.moveTo(px + dx * 2.7, pz + dz * 2.7);
+    context.lineTo(px - dx * 1.8 + dz * 1.3, pz - dz * 1.8 - dx * 1.3);
+    context.lineTo(px - dx * 1.8 - dz * 1.3, pz - dz * 1.8 + dx * 1.3);
+    context.closePath();
+    context.fill();
+  }
+
+  if (expanded) {
+    context.font = "bold 11px sans-serif";
+    context.fillStyle = "#eef5ff";
+    context.textAlign = "left";
+
+    for (let i = 0; i < GRID_SIZE; i += 3) {
+      const position = mapX(roadCenter(i));
+      context.fillText(streetName(i), 8, position + 4);
+      context.fillText(avenueName(i), position - 5, size - 6);
+    }
+  }
+}
+
 /** Top-down plan around the car: expressways, jump ramps, the target, and every driver. */
 function Minimap({ city, target, dropoff, checkpoint = false }: MinimapProps) {
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    const toggle = (event: KeyboardEvent) => {
+      if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) {
+        return;
+      }
+
+      if (event.key.toLowerCase() === "m") {
+        setExpanded((open) => !open);
+      }
+
+      if (event.key === "Escape") {
+        setExpanded(false);
+      }
+    };
+
+    window.addEventListener("keydown", toggle);
+
+    return () => window.removeEventListener("keydown", toggle);
+  }, []);
   const canvas = useRef<HTMLCanvasElement>(null);
   const players = useGameStore((state) => state.players);
   const selfId = useGameStore((state) => state.selfId);
@@ -133,9 +310,12 @@ function Minimap({ city, target, dropoff, checkpoint = false }: MinimapProps) {
       return undefined;
     }
 
+    const size = expanded ? 640 : COMPACT_SIZE;
+    const span = expanded ? WORLD_HALF * 2 + 40 : LOCAL_SPAN;
+    const route = target ? streetRoute(city, target) : undefined;
     const ratio = Math.min(2, window.devicePixelRatio || 1);
-    element.width = element.height = MINIMAP_SIZE * ratio;
-    const scale = MINIMAP_SIZE / MINIMAP_SPAN;
+    element.width = element.height = size * ratio;
+    const scale = size / span;
     let originX = 0;
     let originZ = 0;
     const mapX = (x: number) => (x - originX) * scale;
@@ -153,134 +333,51 @@ function Minimap({ city, target, dropoff, checkpoint = false }: MinimapProps) {
       }
 
       previous = time;
-      const edge = WORLD_HALF + 40 - MINIMAP_SPAN / 2;
-      originX = Math.max(-edge, Math.min(edge, ownPose.x)) - MINIMAP_SPAN / 2;
-      originZ = Math.max(-edge, Math.min(edge, ownPose.z)) - MINIMAP_SPAN / 2;
+      const edge = expanded ? 0 : WORLD_HALF + 35 - span / 2;
+      originX = Math.max(-edge, Math.min(edge, ownPose.x)) - span / 2;
+      originZ = Math.max(-edge, Math.min(edge, ownPose.z)) - span / 2;
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      context.fillStyle = "#16454f";
-      context.fillRect(0, 0, MINIMAP_SIZE, MINIMAP_SIZE);
-      context.fillStyle = "#0d1218";
-      context.fillRect(
-        mapX(-WORLD_HALF),
-        mapZ(-WORLD_HALF),
-        WORLD_HALF * 2 * scale,
-        WORLD_HALF * 2 * scale,
-      );
+      drawCityPlan(context, city, mapX, mapZ, scale, size, expanded);
 
-      const block = BLOCK_SIZE * scale;
-      context.fillStyle = "#1f4c2c";
+      if (target && route) {
+        const path = route(ownPose.x, ownPose.z);
 
-      for (const [x, z] of city.parks) {
-        const px = mapX(x);
-        const pz = mapZ(z);
+        if (path.length) {
+          context.beginPath();
+          context.moveTo(mapX(ownPose.x), mapZ(ownPose.z));
 
-        context.fillRect(px - block / 2, pz - block / 2, block, block);
-      }
+          for (const point of path) {
+            context.lineTo(mapX(point[0]), mapZ(point[1]));
+          }
 
-      context.strokeStyle = "#39434f";
-      context.lineWidth = Math.max(1.4, ROAD_WIDTH * scale);
-      context.beginPath();
-
-      for (let i = 0; i < GRID_SIZE; i++) {
-        const cx = mapX(roadCenter(i));
-        const cz = mapZ(roadCenter(i));
-        context.moveTo(cx, mapZ(-WORLD_HALF));
-        context.lineTo(cx, mapZ(WORLD_HALF));
-        context.moveTo(mapX(-WORLD_HALF), cz);
-        context.lineTo(mapX(WORLD_HALF), cz);
-      }
-
-      context.stroke();
-
-      for (const zone of CITY_ZONES) {
-        const x = mapX(zone.x);
-        const z = mapZ(zone.z);
-        const half = zone.half * scale;
-
-        context.globalAlpha = 0.3;
-        context.fillStyle = zone.color;
-        context.fillRect(x - half, z - half, half * 2, half * 2);
-        context.globalAlpha = 1;
-        context.strokeStyle = zone.color;
-        context.lineWidth = 1;
-        context.strokeRect(x - half, z - half, half * 2, half * 2);
-        context.fillStyle = zone.color;
-        context.font = "bold 8px sans-serif";
-        context.textAlign = "center";
-        context.fillText(zone.id === "stunt" ? "JUMP" : zone.name.split(" ")[0], x, z + 3);
-      }
-
-      context.strokeStyle = "#ff9d33";
-      context.lineWidth = 3;
-      context.beginPath();
-
-      for (const deck of city.decks) {
-        const alongX = deck.maxX - deck.minX > deck.maxZ - deck.minZ;
-
-        const midX = (deck.minX + deck.maxX) / 2;
-        const midZ = (deck.minZ + deck.maxZ) / 2;
-
-        const ax = mapX(alongX ? deck.minX : midX);
-        const az = mapZ(alongX ? midZ : deck.minZ);
-        const bx = mapX(alongX ? deck.maxX : midX);
-        const bz = mapZ(alongX ? midZ : deck.maxZ);
-
-        context.moveTo(ax, az);
-        context.lineTo(bx, bz);
-      }
-
-      for (const ramp of city.ramps) {
-        if (ramp.kind !== "grade") {
-          continue;
+          context.lineTo(mapX(target[0]), mapZ(target[1]));
+          context.lineJoin = "round";
+          context.strokeStyle = "#13232b";
+          context.lineWidth = 6;
+          context.stroke();
+          context.strokeStyle = "#98ff27";
+          context.lineWidth = 3;
+          context.stroke();
         }
 
-        const dx = (Math.sin(ramp.yaw) * ramp.length) / 2;
-        const dz = (Math.cos(ramp.yaw) * ramp.length) / 2;
-        context.moveTo(mapX(ramp.x - dx), mapZ(ramp.z - dz));
-        context.lineTo(mapX(ramp.x + dx), mapZ(ramp.z + dz));
-      }
-
-      context.stroke();
-
-      context.fillStyle = "#ffd400";
-
-      for (const ramp of city.ramps) {
-        if (ramp.kind !== "kicker") {
-          continue;
-        }
-
-        const px = mapX(ramp.x);
-        const pz = mapZ(ramp.z);
-        const size = ramp.launch ? 5 : 3.2;
-
-        context.fillRect(px - size / 2, pz - size / 2, size, size);
-      }
-
-      context.fillStyle = "#54e6f2";
-
-      for (const pad of city.boostPads) {
-        const px = mapX(pad.x);
-        const pz = mapZ(pad.z);
-
-        const dx = Math.sin(pad.yaw);
-        const dz = Math.cos(pad.yaw);
-
-        context.beginPath();
-        context.moveTo(px + dx * 2.7, pz + dz * 2.7);
-        context.lineTo(px - dx * 1.8 + dz * 1.3, pz - dz * 1.8 - dx * 1.3);
-        context.lineTo(px - dx * 1.8 - dz * 1.3, pz - dz * 1.8 + dx * 1.3);
-        context.closePath();
-        context.fill();
-      }
-
-      if (target) {
         const rawX = mapX(target[0]);
         const rawZ = mapZ(target[1]);
         // Off-window targets pin to the rim so the next stop is always on the map.
         const inset = 8;
-        const tx = Math.max(inset, Math.min(MINIMAP_SIZE - inset, rawX));
-        const tz = Math.max(inset, Math.min(MINIMAP_SIZE - inset, rawZ));
-        const offMap = tx !== rawX || tz !== rawZ;
+        const sx = mapX(ownPose.x);
+        const sz = mapZ(ownPose.z);
+        const dx = rawX - sx;
+        const dz = rawZ - sz;
+
+        const limit = Math.min(
+          1,
+          dx === 0 ? Infinity : ((dx > 0 ? size - inset : inset) - sx) / dx,
+          dz === 0 ? Infinity : ((dz > 0 ? size - inset : inset) - sz) / dz,
+        );
+
+        const tx = sx + dx * limit;
+        const tz = sz + dz * limit;
+        const offMap = limit < 1;
 
         const pulse = 5 + Math.sin(time / 220) * 2;
         context.strokeStyle = checkpoint ? "#00dcff" : dropoff ? "#65f578" : "#ff7a00";
@@ -319,19 +416,36 @@ function Minimap({ city, target, dropoff, checkpoint = false }: MinimapProps) {
 
       context.fillStyle = "#ffe100";
       context.beginPath();
-      context.moveTo(sx + dx * 6.5, sz + dz * 6.5);
+      context.moveTo(sx + dx * 9, sz + dz * 9);
       context.lineTo(sx - dx * 3.5 + dz * 4, sz - dz * 3.5 - dx * 4);
       context.lineTo(sx - dx * 3.5 - dz * 4, sz - dz * 3.5 + dx * 4);
       context.closePath();
+      context.lineWidth = 3;
+      context.strokeStyle = "#0b1016";
+      context.stroke();
       context.fill();
     };
 
     frame = requestAnimationFrame(draw);
 
     return () => cancelAnimationFrame(frame);
-  }, [city, target, dropoff, checkpoint, players, selfId]);
+  }, [city, target, dropoff, checkpoint, players, selfId, expanded]);
 
-  return <canvas className="minimap" ref={canvas} aria-hidden="true" />;
+  return (
+    <button
+      type="button"
+      aria-expanded={expanded}
+      aria-label={expanded ? "Close map" : "Expand map"}
+      className={expanded ? "minimap expanded" : "minimap"}
+      onClick={(event) => {
+        setExpanded((open) => !open);
+        event.currentTarget.blur();
+      }}
+    >
+      <canvas ref={canvas} aria-hidden="true" />
+      <span>{expanded ? "M · CLOSE" : "M · MAP"}</span>
+    </button>
+  );
 }
 
 function formatTime(seconds: number) {
@@ -469,11 +583,24 @@ function DestinationBanner({ mode, self, target }: DestinationProps) {
             {Math.round(distance)}
             <small>m</small>
           </b>
-          <span
+          <svg
+            viewBox="0 0 100 108"
             className="destination-arrow"
             style={{ transform: `rotate(${arrowAngle}rad)` }}
             aria-hidden="true"
-          />
+          >
+            <path
+              d="M50 4 96 62 69 58 69 103 31 103 31 58 4 62Z"
+              fill="#60ff00"
+              stroke="#082412"
+              strokeWidth="6"
+              strokeLinejoin="round"
+            />
+            <path d="M50 44 50 99 34 99 34 50Z" fill="#caff42" />
+            <path d="M50 44 50 99 66 99 66 50Z" fill="#00b440" />
+            <path d="M50 9 50 44 12 58Z" fill="#e3ff7b" />
+            <path d="M50 9 88 58 50 44Z" fill="#4aff00" />
+          </svg>
         </>
       )}
     </section>
