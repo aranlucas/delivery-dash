@@ -6,4 +6,5 @@ minimumReleaseAge: 0
 trustPolicy: no-downgrade
 pmOnFail: ignore
 overrides:
+  "ws@>=8.0.0 <8.23.2": "^8.23.2"
   "undici@>=7.0.0 <7.29.1": "7.29.1"
