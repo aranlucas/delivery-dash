@@ -7,6 +7,8 @@ import {
   COUNTDOWN_MS,
   DELIVERIES_TO_WIN,
   FINISH_LINGER_MS,
+  MAX_PLAYERS,
+  TICK_HZ,
   type ClientMessage,
 } from "@/shared/protocol.ts";
 
@@ -178,7 +180,11 @@ async function setup(t: TestContext, mode: GameMode = "rush") {
       await alarm();
       clear();
     },
-    async score() {
+    async score(travel = true) {
+      if (travel) {
+        now += 30_000;
+      }
+
       const state = storage.room();
       const attachment = sockets[0].attachment;
 
@@ -331,11 +337,13 @@ test("Rush keeps cargo and the original deadline across two car recoveries and a
   };
 
   const pickup = { x, z, yaw: 0 };
+  game.advance(start + 30_000);
   await visit(pickup);
-  const first = await recover(pickup, 2000);
+  const first = await recover(pickup, 32_000);
   game.evict();
-  await recover(first, 4000);
+  await recover(first, 34_000);
 
+  game.advance(start + 64_000);
   const dropoff = { x: dropX, z: dropZ, yaw: 0 };
   await visit(dropoff);
   await visit(dropoff);
@@ -362,7 +370,7 @@ for (const first of ["alarm", "pose"] as const) {
     await game.start();
     const end = required(game.storage.room().raceEndsAt);
     game.advance(end);
-    const pose = () => game.score();
+    const pose = () => game.score(false);
 
     // Durable Object input gates serialize storage-backed handlers; cover both event orders.
     if (first === "alarm") {
@@ -604,4 +612,57 @@ test("failed last-player deletion can retry without eviction", async (t) => {
   await game.remove(1);
   assert.equal(game.storage.data.size, 0);
   assert.equal(game.storage.alarmAt, null);
+});
+
+test("instant jumps cannot score even after eviction or repeated reports", async (t) => {
+  const game = await setup(t);
+  await game.start();
+  await game.score(false);
+  await game.score(false);
+  assert.equal(game.sockets[0].messages.length, 0);
+  await game.score();
+  game.evict();
+  await game.score(false);
+  assert.equal(game.sockets[0].messages.filter((m) => m.t === "progress").length, 1);
+  await game.score();
+  assert.equal(game.sockets[0].messages.filter((m) => m.t === "progress").length, 2);
+});
+
+test("repeated readiness skips storage and unjoined sockets receive no broadcasts", async (t) => {
+  const game = await setup(t);
+  const idle = new Socket();
+  game.sockets.push(idle);
+  const writes = vi.spyOn(game.storage, "put");
+  await game.send(0, { t: "ready", ready: true });
+  await game.send(0, { t: "ready", ready: true });
+  assert.equal(writes.mock.calls.length, 1);
+  assert.deepEqual(idle.messages, []);
+});
+
+test("position traffic has a per-socket burst limit and refills", async (t) => {
+  const game = await setup(t);
+  game.advance(Date.now() + 1000);
+  const pose = { t: "pos", x: 0, z: 0, y: 0.8, yaw: 0, speed: 0 } as const;
+  await Promise.all(Array.from({ length: TICK_HZ * 3 }, () => game.send(0, pose)));
+  assert.equal(game.sockets[1].messages.length, 2 * TICK_HZ);
+  await game.send(1, pose);
+  assert.equal(game.sockets[0].messages.length, 1);
+  game.advance(Date.now() + 1000);
+  await game.send(0, pose);
+  assert.equal(game.sockets[1].messages.length, 2 * TICK_HZ + 1);
+});
+
+test("upgrade capacity includes sockets without a player", () => {
+  const room = new RaceRoomCore({
+    storage: new Storage(),
+    getWebSockets: () => Array.from({ length: MAX_PLAYERS * 2 }, () => new Socket()),
+    acceptWebSocket() {
+      assert.fail();
+    },
+  });
+
+  assert.equal(
+    room.fetch(new Request("https://room.example/", { headers: { Upgrade: "websocket" } })).status,
+    429,
+  );
 });

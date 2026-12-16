@@ -31,7 +31,19 @@ const deadlines = {
   raceEndsAt: z.number().optional(),
 };
 
-export const attachmentSchema = z.object({ playerId: z.string() });
+export const attachmentSchema = z.object({
+  playerId: z.string(),
+  motion: z
+    .object({
+      race: z.number(),
+      at: z.number(),
+      x: z.number(),
+      z: z.number(),
+      credit: z.number(),
+      scored: z.number(),
+    })
+    .optional(),
+});
 
 export const clientEnvelopeSchema = z.looseObject({ t: z.string() });
 

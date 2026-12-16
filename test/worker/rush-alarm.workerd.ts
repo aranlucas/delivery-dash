@@ -74,10 +74,21 @@ test("Rush publishes standings when its three-minute Durable Object alarm falls 
     const city = generateCity(welcome.seed);
     const orders = generateOrders(welcome.seed);
 
+    let at = race.start;
+    let from = city.spawns[0].pos;
+
+    const drive = (place: Place) => {
+      const distance = Math.hypot(place.stop[0] - from[0], place.stop[1] - from[1]);
+      at += Math.max(300, Math.ceil((distance / 60) * 1000));
+      clock.mockReturnValue(at);
+      from = place.stop;
+      visit(place);
+    };
+
     for (let index = 0; index < 7; index++) {
       const order = orders[index % orders.length];
 
-      visit(city.restaurants[order.restaurantId]);
+      drive(city.restaurants[order.restaurantId]);
       // Each pose needs the previous objective to commit before the next pose.
       // oxlint-disable-next-line eslint/no-await-in-loop
       await vi.waitFor(() =>
@@ -88,7 +99,7 @@ test("Rush publishes standings when its three-minute Durable Object alarm falls 
           ),
         ).toBe(true),
       );
-      visit(city.houses[order.houseId]);
+      drive(city.houses[order.houseId]);
       // oxlint-disable-next-line eslint/no-await-in-loop
       await vi.waitFor(() =>
         expect(
@@ -122,3 +133,22 @@ test("Rush publishes standings when its three-minute Durable Object alarm falls 
     vi.restoreAllMocks();
   }
 });
+
+test("an idle upgrade expires without joining", async () => {
+  const worker = exports.default;
+  assert.ok(worker);
+
+  const response = await worker.fetch("https://game.test/api/room/IDLE/ws", {
+    headers: { Upgrade: "websocket" },
+  });
+
+  const socket = response.webSocket;
+  assert.ok(socket);
+
+  const closed = new Promise<number>((resolve) => {
+    socket.addEventListener("close", (event) => resolve(event.code));
+  });
+
+  socket.accept();
+  expect(await closed).toBe(1008);
+}, 15000);

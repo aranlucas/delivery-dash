@@ -1,10 +1,11 @@
-import { CAR_ORIGIN_HEIGHT } from "../shared/vehicle.ts";
+import { BOOST_MAX_SPEED, CAR_ORIGIN_HEIGHT } from "../shared/vehicle.ts";
 import {
   COUNTDOWN_MS,
   DELIVERIES_TO_WIN,
   FINISH_LINGER_MS,
   MAX_PLAYERS,
   TARGET_RADIUS,
+  TICK_HZ,
   type Phase,
   type PlayerPub,
   type ServerMessage,
@@ -99,11 +100,33 @@ interface ProgressTag {
 
 type ProgressMessage = Extract<ServerMessage, ProgressTag>;
 
+interface Bucket {
+  at: number;
+  tokens: number;
+}
+
 export class RaceRoomCore {
   private readonly ctx: RaceRoomContext;
 
   constructor(ctx: RaceRoomContext) {
     this.ctx = ctx;
+  }
+
+  private readonly buckets = new WeakMap<RoomSocket, Bucket>();
+
+  private takeToken(socket: RoomSocket) {
+    const now = Date.now();
+    const rate = 2 * TICK_HZ;
+    const bucket = this.buckets.get(socket) ?? { at: now, tokens: rate };
+    const tokens = Math.min(rate, bucket.tokens + ((now - bucket.at) * rate) / 1000);
+
+    if (tokens < 1) {
+      return false;
+    }
+
+    this.buckets.set(socket, { at: now, tokens: tokens - 1 });
+
+    return true;
   }
 
   private state?: RoomState;
@@ -202,7 +225,9 @@ export class RaceRoomCore {
   }
   private broadcast(message: ServerMessage, exceptId?: string) {
     for (const socket of this.sockets()) {
-      if (this.playerId(socket) !== exceptId) {
+      const id = this.playerId(socket);
+
+      if (id && id !== exceptId) {
         this.send(socket, message);
       }
     }
@@ -266,15 +291,28 @@ export class RaceRoomCore {
       return new Response("Expected WebSocket", { status: 426 });
     }
 
+    if (this.sockets().length >= MAX_PLAYERS * 2) {
+      return new Response("Room busy", { status: 429 });
+    }
+
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
     this.ctx.acceptWebSocket(server);
+    setTimeout(() => {
+      if (!this.playerId(server)) {
+        server.close(1008, "Join timeout");
+      }
+    }, 10_000);
 
     return new Response(null, { status: 101, webSocket: client });
   }
 
   async webSocketMessage(socket: RoomSocket, message: string | ArrayBuffer): Promise<void> {
+    if (!this.takeToken(socket)) {
+      return;
+    }
+
     let parsed: ReturnType<typeof clientEnvelopeSchema.parse>;
 
     try {
@@ -331,6 +369,13 @@ export class RaceRoomCore {
         return;
       }
 
+      if (this.state.players[playerId].ready === ready.data.ready) {
+        // A failed alarm transaction can leave all players ready in the lobby.
+        await this.maybeCountdown();
+
+        return;
+      }
+
       const next = {
         ...this.state,
         players: {
@@ -347,7 +392,7 @@ export class RaceRoomCore {
       const position = positionSchema.safeParse(parsed);
 
       if (position.success) {
-        await this.position(playerId, position.data);
+        await this.position(socket, playerId, position.data);
       }
     }
   }
@@ -456,7 +501,7 @@ export class RaceRoomCore {
     this.broadcast(this.phaseMessage());
   }
 
-  private async position(id: string, update: PositionMessage) {
+  private async position(socket: RoomSocket, id: string, update: PositionMessage) {
     const state = this.requireState();
 
     if (
@@ -502,6 +547,38 @@ export class RaceRoomCore {
       return;
     } // Free Drive intentionally has no objective or progress.
 
+    // Carry a small jitter allowance across packets, never grant it per packet.
+    // Attachments survive hibernation without a storage write on every frame.
+    const now = Date.now();
+    const race = state.raceStartedAt ?? now;
+    const previous = attachmentSchema.parse(socket.deserializeAttachment()).motion;
+    const [x, z] = city.spawns[player.spawnIndex].pos;
+
+    const last =
+      previous?.race === race ? previous : { race, at: race, x, z, credit: 8, scored: race };
+
+    const distance = Math.hypot(update.x - last.x, update.z - last.z);
+    const budget = last.credit + ((now - last.at) * BOOST_MAX_SPEED * 1.2) / 1000;
+
+    if (distance > budget) {
+      return;
+    }
+
+    const motion = {
+      race,
+      at: now,
+      x: update.x,
+      z: update.z,
+      credit: Math.min(8, budget - distance),
+      scored: last.scored,
+    };
+
+    socket.serializeAttachment({ playerId: id, motion });
+
+    if (now - last.scored < 250) {
+      return;
+    }
+
     if (Math.hypot(update.x - target.stop[0], update.z - target.stop[1]) > TARGET_RADIUS) {
       return;
     }
@@ -545,6 +622,8 @@ export class RaceRoomCore {
       this.state = next;
       this.broadcast(progress);
     }
+
+    socket.serializeAttachment({ playerId: id, motion: { ...motion, scored: now } });
   }
 
   private async finish(state = this.requireState(), progress?: ProgressMessage) {
