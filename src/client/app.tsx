@@ -2,19 +2,14 @@ import { lazy, Suspense } from "react";
 import { useGameStore } from "./store";
 import { Menu } from "./ui/menu";
 
-let gameSessionPromise: ReturnType<typeof importGameSession> | undefined;
-
-function importGameSession() {
-  return import("./game-session");
-}
-
-function loadGameSession() {
-  gameSessionPromise ??= importGameSession();
-
-  return gameSessionPromise;
-}
-
+const loadGameSession = () => import("./game-session");
 const GameSession = lazy(loadGameSession);
+
+function prefetchGameSession() {
+  void loadGameSession().catch(() => {
+    // Prefetch is best-effort.
+  });
+}
 
 function GameLoading() {
   return (
@@ -31,7 +26,7 @@ export function App() {
   const screen = useGameStore((s) => s.screen);
 
   if (screen === "menu") {
-    return <Menu onGameIntent={() => void loadGameSession()} />;
+    return <Menu onGameIntent={prefetchGameSession} />;
   }
 
   return (
