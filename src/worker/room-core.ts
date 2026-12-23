@@ -345,7 +345,16 @@ export class RaceRoomCore {
         return;
       }
 
-      await this.join(socket, name.data, mode.data);
+      const invite = joinSchema.shape.invite.safeParse(parsed.invite);
+
+      if (!invite.success) {
+        this.send(socket, { t: "error", message: "Invalid invite." });
+        socket.close(4005, "invalid invite");
+
+        return;
+      }
+
+      await this.join(socket, name.data, mode.data, invite.data);
 
       return;
     }
@@ -397,7 +406,12 @@ export class RaceRoomCore {
     }
   }
 
-  private async join(socket: RoomSocket, unsafeName: string, requestedMode?: GameMode) {
+  private async join(
+    socket: RoomSocket,
+    unsafeName: string,
+    requestedMode?: GameMode,
+    invite = false,
+  ) {
     const attachedId = this.playerId(socket);
     let state = await this.load();
 
@@ -417,21 +431,28 @@ export class RaceRoomCore {
           delete state.players[id];
         }
       }
+    }
 
-      if (!Object.keys(state.players).length && state.phase !== "lobby") {
-        const next: RoomState = {
-          ...state,
-          phase: "lobby",
-          countdownEndsAt: undefined,
-          raceStartedAt: undefined,
-          raceEndsAt: undefined,
-          rematchAt: undefined,
-          standings: undefined,
-        };
+    if (invite && (!state || !Object.keys(state.players).length)) {
+      this.send(socket, { t: "error", message: "Room not found. Ask for a new invite link." });
+      socket.close(4005, "room not found");
 
-        await this.transition(next);
-        state = next;
-      }
+      return;
+    }
+
+    if (state && !Object.keys(state.players).length && state.phase !== "lobby") {
+      const next: RoomState = {
+        ...state,
+        phase: "lobby",
+        countdownEndsAt: undefined,
+        raceStartedAt: undefined,
+        raceEndsAt: undefined,
+        rematchAt: undefined,
+        standings: undefined,
+      };
+
+      await this.transition(next);
+      state = next;
     }
 
     state ??= {

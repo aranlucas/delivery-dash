@@ -22,6 +22,8 @@ Delivery Dash is a browser-based multiplayer 3D racing game for up to eight frie
 
 The first driver sets the room's mode. Joining drivers use that same mode. Ready up in the lobby to start; completed races return to the lobby for a rematch after ten seconds. Use **Change mode / Leave** to return to the menu.
 
+Choose **Copy invite link** in the lobby to share your room. Friends open the link to join as **Driver**. To choose a name, enter it and the room code on the menu instead. Links work while someone is in the room.
+
 Drive with **WASD** or the **arrow keys**, hold **Space** to drift and release it for a charged rush, hold **Shift** to boost, and press **R** to put a stuck car back on a clear street. Checkpoint gates are cyan (the final one is yellow) and you drive through them; delivery modes use orange pickup and green drop-off markers.
 
 The taxi has a few moves of its own:
@@ -61,11 +63,11 @@ Open <https://delivery-dash.localhost>. `pnpm dev` runs through [Portless](https
 
 ## Verify
 
-Run the same application checks as CI on your machine. Husky runs `pnpm ci` before a push.
+Run the same application checks as CI on your machine. Husky runs `pnpm run ci` before a push. Plain `pnpm ci` is a built-in that reinstalls dependencies without running checks.
 
 ```bash
 pnpm exec e2e-web install chromium   # use --with-deps on fresh Linux
-pnpm ci
+pnpm run ci
 ```
 
 The live suites share a production preview on an available loopback port with fresh Worker
@@ -126,7 +128,7 @@ re-exports the message types alongside shared game constants. Room behavior live
 ```bash
 pnpm deploy:dry-run
 pnpm exec cf auth login
-pnpm deploy
+pnpm run deploy
 ```
 
 Both deployment commands build and typecheck before using the production Build Output.

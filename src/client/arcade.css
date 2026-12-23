@@ -511,6 +511,20 @@ kbd {
   margin-bottom: 18px;
   border-bottom: 3px solid var(--yellow);
 }
+.invite-link {
+  align-self: center;
+  min-width: 0;
+  max-width: 45%;
+  padding: 6px;
+  border: 1px solid currentColor;
+  color: var(--cyan);
+  background: var(--ink);
+  font-size: 11px;
+  font-weight: 900;
+}
+button.invite-link {
+  cursor: pointer;
+}
 .room-code small {
   padding-bottom: 7px;
   color: #a7b2bf;

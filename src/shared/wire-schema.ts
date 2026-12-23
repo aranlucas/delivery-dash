@@ -53,6 +53,7 @@ export const joinSchema = z.object({
   t: z.literal("join"),
   name: playerNameSchema,
   mode: modeSchema.optional(),
+  invite: z.boolean().optional(),
 });
 
 export const readySchema = z.object({ t: z.literal("ready"), ready: z.boolean() });

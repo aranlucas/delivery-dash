@@ -33,7 +33,7 @@ export function Menu({ onGameIntent }: MenuProps) {
     }
 
     onGameIntent();
-    connect(room.toUpperCase(), name.trim(), mode);
+    connect(room.toUpperCase(), name.trim(), { mode });
   };
 
   return (

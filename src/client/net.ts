@@ -13,7 +13,16 @@ interface SessionData {
 
 let session: SessionData | undefined;
 
-export function connect(code: string, name: string, mode: GameMode = DEFAULT_MODE) {
+interface ConnectOptions {
+  mode?: GameMode;
+  invite?: boolean;
+}
+
+export function connect(
+  code: string,
+  name: string,
+  { mode = DEFAULT_MODE, invite }: ConnectOptions = {},
+) {
   close();
   useGameStore.getState().reset();
   useGameStore.getState().set({ connecting: true, roomCode: code });
@@ -26,7 +35,7 @@ export function connect(code: string, name: string, mode: GameMode = DEFAULT_MOD
       return;
     }
 
-    send({ t: "join", name, mode });
+    send({ t: "join", name, mode, invite });
   });
 
   current.addEventListener("message", (event) => {
@@ -68,7 +77,7 @@ export function close() {
 
 export function rejoin() {
   if (session) {
-    connect(session.code, session.name, session.mode);
+    connect(session.code, session.name, { mode: session.mode });
   }
 }
 

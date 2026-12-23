@@ -25,3 +25,10 @@ Before hand-writing general-purpose code, use a well-maintained library: activel
 - Assert observable contracts.
 - Distinguish temporary development scaffolding from checks worth maintaining.
 - Never delete or weaken a failing test just to make the suite pass.
+
+## Local verification
+
+Run `pnpm exec e2e-web install chromium` once, then `pnpm run ci` (about five minutes on this Mac).
+It runs `pnpm run check` (build, lint, format, types and unit tests), then alarm, live protocol
+and Chromium tests against local Workers. It skips deployment and the real-time three-minute
+Rush Hour wait. The alarm test uses a controlled clock.

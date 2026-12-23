@@ -23,7 +23,7 @@ test("create Free Drive, start, inspect the city and leave", async ({ app, scree
   await expect(screen.getByLabel("DRIVER NAME", { exact: true })).toBeVisible();
 });
 
-test("joining an existing room adopts its mode and shows both members", async ({
+test("typed codes and invite links join the host in Free Drive", async ({
   app,
   browser,
   screen,
@@ -55,6 +55,30 @@ test("joining an existing room adopts its mode and shows both members", async ({
     await browser.keyboard.press("Enter");
     await expect(screen.getByText("Host", { exact: true })).toBeVisible();
     await expect(screen.getByText("Guest", { exact: true })).toBeVisible();
+    await expect(screen.getByRole("button", "READY TO EXPLORE", { exact: true })).toBeVisible();
+    await browser.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText(text: string) {
+            document.body.dataset.invite = text;
+
+            return Promise.resolve();
+          },
+        },
+      });
+
+      return true;
+    });
+    await screen.getByRole("button", "COPY INVITE LINK").click();
+    await expect(screen.getByText("LINK COPIED")).toBeVisible();
+    const invite = await browser.evaluate(() => document.body.dataset.invite ?? "");
+    expect(invite).toBe(new URL("/?room=JOIN", app.baseUrl).href);
+    await screen.getByRole("button", "LEAVE ROOM", { exact: true }).click();
+    await expect(screen.getByLabel("DRIVER NAME", { exact: true })).toBeVisible();
+
+    await app.open("/" + new URL(invite).search);
+    await expect(screen.getByText("Host", { exact: true })).toBeVisible();
+    await expect(screen.getByText("Driver", { exact: true })).toBeVisible();
     await expect(screen.getByRole("button", "READY TO EXPLORE", { exact: true })).toBeVisible();
     await screen.getByRole("button", "LEAVE ROOM", { exact: true }).click();
     await expect(screen.getByLabel("DRIVER NAME", { exact: true })).toBeVisible();
@@ -93,4 +117,14 @@ test("lost racing connection offers rejoin even in City View", async ({ app, bro
   await expect(screen.getByRole("button", "READY TO EXPLORE", { exact: true })).toBeVisible();
   await screen.getByRole("button", "LEAVE ROOM", { exact: true }).click();
   await expect(screen.getByLabel("DRIVER NAME", { exact: true })).toBeVisible();
+});
+
+test("an unknown invite stays on the menu and explains the missing room", async ({
+  app,
+  screen,
+}) => {
+  await app.open("/?room=GONE");
+  await expect(screen.getByText("Room not found. Ask for a new invite link.")).toBeVisible();
+  await screen.getByLabel("DRIVER NAME", { exact: true }).fill("Guest");
+  await expect(screen.getByRole("button", "START A NEW RACE")).toBeEnabled();
 });
