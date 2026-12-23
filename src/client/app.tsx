@@ -1,20 +1,18 @@
 import { lazy, Suspense } from "react";
+import { sharedLoad } from "./shared-load";
 import { useGameStore } from "./store";
 import { Menu } from "./ui/menu";
 
-let gameSessionPromise: ReturnType<typeof importGameSession> | undefined;
-
-function importGameSession() {
-  return import("./game-session");
-}
-
-function loadGameSession() {
-  gameSessionPromise ??= importGameSession();
-
-  return gameSessionPromise;
-}
+const loadGameSession = sharedLoad(() => import("./game-session"));
 
 const GameSession = lazy(loadGameSession);
+
+/** Warm the game chunk on menu intent; a failure here is retried when the game mounts. */
+function prefetchGameSession() {
+  loadGameSession().catch(() => {
+    // React.lazy retries the import when the game screen mounts.
+  });
+}
 
 function GameLoading() {
   return (
@@ -31,7 +29,7 @@ export function App() {
   const screen = useGameStore((s) => s.screen);
 
   if (screen === "menu") {
-    return <Menu onGameIntent={() => void loadGameSession()} />;
+    return <Menu onGameIntent={prefetchGameSession} />;
   }
 
   return (
