@@ -224,8 +224,8 @@ importers:
         version: 5.1.1(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
     devDependencies:
       '@aranlucas/oxforge':
-        specifier: 0.3.4
-        version: 0.3.4(oxfmt@0.84.0)(oxlint-tsgolint@7.1.2000)(oxlint@1.99.0(oxlint-tsgolint@7.1.2000))
+        specifier: 0.4.0
+        version: 0.4.0(oxfmt@0.84.0)(oxlint-tsgolint@7.1.2000)(oxlint@1.99.0(oxlint-tsgolint@7.1.2000))
       '@cloudflare/vite-plugin':
         specifier: ^2.2.3
         version: 2.2.3(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))(workerd@1.20261217.1)
@@ -290,8 +290,8 @@ packages:
     resolution: {integrity: sha512-jRvAhvW23+TeMGVCME2WGejP/TjzyDg7TplUep3t8HcEYnC2/8zqhCy9RRrjjVs1ljcygABZ8pQ21MbCRdF01w==}
     engines: {node: '>=22'}
 
-  '@aranlucas/oxforge@0.3.4':
-    resolution: {integrity: sha512-CU/XTnzQILelpnzOm8VKQrHeXhGjHLH+jwEBwZmU5PTZpthwqMBgbFbYpRzlX0u5IowQaANp0lapr6N3sXoGag==}
+  '@aranlucas/oxforge@0.4.0':
+    resolution: {integrity: sha512-qpkOZNCIIr9CRw5w54/0ML8LBlySJxmE5iq+22IWkHzhsoxSATOogIeZA8QzgsUcyql3prZWAdhH1x1BlvPp9w==}
     engines: {node: '>=22.18.0'}
     hasBin: true
     peerDependencies:
@@ -1387,8 +1387,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@oxlint/plugins@1.89.0':
-    resolution: {integrity: sha512-TJBBNl4KIxbxrSk7gsqlz6iM1kxidfyTizEzfWqXvijF2Ou8/Da58GvjemBVmCmaUamwRij+JwsVc0kpBFuqfg==}
+  '@oxlint/plugins@1.99.0':
+    resolution: {integrity: sha512-CjStYF1dca8eRftFH/oCDUCYSBOngmO191mve1OuDX4uPQKiHOHaG9zIeip1DTedkzXDyPfrQT5YuqLU0aalZw==}
     engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
 
   '@poppinss/colors@4.1.6':
@@ -2527,10 +2527,10 @@ snapshots:
     dependencies:
       json-schema: 0.4.0
 
-  '@aranlucas/oxforge@0.3.4(oxfmt@0.84.0)(oxlint-tsgolint@7.1.2000)(oxlint@1.99.0(oxlint-tsgolint@7.1.2000))':
+  '@aranlucas/oxforge@0.4.0(oxfmt@0.84.0)(oxlint-tsgolint@7.1.2000)(oxlint@1.99.0(oxlint-tsgolint@7.1.2000))':
     dependencies:
       '@aranlucas/oxlint-plugin-anti-slop': 0.1.2(oxlint@1.99.0(oxlint-tsgolint@7.1.2000))
-      '@oxlint/plugins': 1.89.0
+      '@oxlint/plugins': 1.99.0
       oxfmt: 0.84.0
       oxlint: 1.99.0(oxlint-tsgolint@7.1.2000)
     optionalDependencies:
@@ -2538,7 +2538,7 @@ snapshots:
 
   '@aranlucas/oxlint-plugin-anti-slop@0.1.2(oxlint@1.99.0(oxlint-tsgolint@7.1.2000))':
     dependencies:
-      '@oxlint/plugins': 1.89.0
+      '@oxlint/plugins': 1.99.0
     optionalDependencies:
       oxlint: 1.99.0(oxlint-tsgolint@7.1.2000)
 
@@ -3183,7 +3183,7 @@ snapshots:
   '@oxlint/binding-win32-x64-msvc@1.99.0':
     optional: true
 
-  '@oxlint/plugins@1.89.0': {}
+  '@oxlint/plugins@1.99.0': {}
 
   '@poppinss/colors@4.1.6':
     dependencies:
