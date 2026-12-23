@@ -33,6 +33,43 @@ function leaveRoom() {
   useGameStore.getState().reset();
 }
 
+function InviteLink() {
+  const room = useGameStore((state) => state.roomCode);
+  const [status, setStatus] = useState<"idle" | "copied" | "manual">("idle");
+  const link = new URL("/?room=" + room, location.origin).href;
+
+  function copy() {
+    if (!navigator.clipboard) {
+      setStatus("manual");
+
+      return;
+    }
+
+    navigator.clipboard.writeText(link).then(
+      () => setStatus("copied"),
+      () => setStatus("manual"),
+    );
+  }
+
+  if (status === "manual") {
+    return (
+      <input
+        className="invite-link"
+        aria-label="Invite link"
+        readOnly
+        value={link}
+        onFocus={(event) => event.target.select()}
+      />
+    );
+  }
+
+  return (
+    <button type="button" className="invite-link" onClick={copy} aria-live="polite">
+      {status === "copied" ? "LINK COPIED" : "COPY INVITE LINK"}
+    </button>
+  );
+}
+
 export function Lobby() {
   const phase = useGameStore((state) => state.phase);
   const players = useGameStore((state) => state.players);
@@ -51,6 +88,7 @@ export function Lobby() {
       <div className="panel-kicker">{GAME_MODES[mode].name.toUpperCase()}</div>
       <div className="room-code">
         <small>ROOM</small>
+        <InviteLink />
         <strong>{room}</strong>
       </div>
       <p className="lobby-mode-description">{GAME_MODES[mode].description}</p>

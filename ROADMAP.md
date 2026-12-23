@@ -2,7 +2,6 @@
 
 ## Now
 
-- **Invite links:** share a URL that opens straight into your room's lobby, no code to read out.
 - **Mode vote in the lobby:** the room picks the next mode between races instead of everyone leaving.
 - **Remembered name:** your driver name is filled in when you come back.
 - **Race recap:** the results screen shows finish times, deliveries and best air trick per driver.
