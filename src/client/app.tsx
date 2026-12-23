@@ -1,16 +1,13 @@
 import { lazy, Suspense } from "react";
-import { sharedLoad } from "./shared-load";
 import { useGameStore } from "./store";
 import { Menu } from "./ui/menu";
 
-const loadGameSession = sharedLoad(() => import("./game-session"));
-
+const loadGameSession = () => import("./game-session");
 const GameSession = lazy(loadGameSession);
 
-/** Warm the game chunk on menu intent; a failure here is retried when the game mounts. */
 function prefetchGameSession() {
-  loadGameSession().catch(() => {
-    // React.lazy retries the import when the game screen mounts.
+  void loadGameSession().catch(() => {
+    // Prefetch is best-effort.
   });
 }
 

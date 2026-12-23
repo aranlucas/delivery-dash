@@ -30,8 +30,7 @@
     "src/client/game/city/draw-distance.ts",
     "src/client/game/city/sidewalk.ts",
     "src/client/game/ramp-geometry.ts",
-    "src/client/game/slipstream.ts",
-    "src/client/shared-load.ts"
+    "src/client/game/slipstream.ts"
   ],
   "exclude": ["test/worker", "test/integration"]
 }
