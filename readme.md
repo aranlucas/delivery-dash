@@ -61,11 +61,11 @@ Open <https://delivery-dash.localhost>. `pnpm dev` runs through [Portless](https
 
 ## Verify
 
-Run the same application checks as CI on your machine. Husky runs `pnpm ci` before a push.
+Run the same application checks as CI on your machine. Husky runs `pnpm run ci` before a push. Plain `pnpm ci` is a built-in that reinstalls dependencies without running checks.
 
 ```bash
 pnpm exec e2e-web install chromium   # use --with-deps on fresh Linux
-pnpm ci
+pnpm run ci
 ```
 
 The live suites share a production preview on an available loopback port with fresh Worker
@@ -126,7 +126,7 @@ re-exports the message types alongside shared game constants. Room behavior live
 ```bash
 pnpm deploy:dry-run
 pnpm exec cf auth login
-pnpm deploy
+pnpm run deploy
 ```
 
 Both deployment commands build and typecheck before using the production Build Output.
