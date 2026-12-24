@@ -7,7 +7,7 @@
     "#app/*": "./src/*"
   },
   "scripts": {
-    "dev": "portless run vite",
+    "dev": "varlock run --inject vars -- portless run vite",
     "build": "cf build && pnpm typecheck",
     "preview": "pnpm build && vite preview",
     "deploy": "pnpm build && cf deploy --prebuilt --mode production",
@@ -48,6 +48,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
+    "@varlock/infisical-plugin": "2.1.3",
     "@vitejs/plugin-react": "^6.4.0",
     "cf": "1.4.0",
     "e2e": "0.26.1",
@@ -58,6 +59,7 @@
     "oxlint-tsgolint": "^7.1.2000",
     "portless": "0.19.0",
     "typescript": "^7.1.2",
+    "varlock": "1.26.0",
     "vite": "^8.4.5",
     "vitest": "5.1.2"
   },
