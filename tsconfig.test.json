@@ -18,11 +18,13 @@
   "include": [
     "test/**/*.test.ts",
     "src/shared",
+    "src/client/best-runs.ts",
     "src/client/game/air-tricks.ts",
     "src/client/game/arcade-rewards.ts",
     "src/client/game/driving-state.ts",
     "src/client/game/traffic.ts",
     "src/client/game/impacts.ts",
+    "src/client/game/ghost-path.ts",
     "src/client/game/pedestrians.ts",
     "src/client/game/street-route.ts",
     "src/client/game/car-recovery.ts",

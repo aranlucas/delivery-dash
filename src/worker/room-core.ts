@@ -16,6 +16,7 @@ import {
   DEFAULT_MODE,
   RUSH_DURATION_MS,
   comparePlayers,
+  dailyCourseSeed,
   getObjective,
   isGameMode,
   type GameMode,
@@ -27,6 +28,7 @@ import {
   type City,
   type Order,
 } from "../shared/city.ts";
+import { entryFraction } from "../shared/nav.ts";
 
 import {
   attachmentSchema,
@@ -455,9 +457,13 @@ export class RaceRoomCore {
       state = next;
     }
 
+    const newMode = requestedMode ?? DEFAULT_MODE;
     state ??= {
-      seed: crypto.getRandomValues(new Uint32Array(1))[0],
-      mode: requestedMode ?? DEFAULT_MODE,
+      seed:
+        newMode === "checkpoint"
+          ? dailyCourseSeed(Date.now())
+          : crypto.getRandomValues(new Uint32Array(1))[0],
+      mode: newMode,
       phase: "lobby",
       players: {},
     };
@@ -624,6 +630,9 @@ export class RaceRoomCore {
 
     const next = { ...state, players: { ...state.players, [id]: player } };
 
+    // Reports arrive about every 83 ms; time the crossing between them, not the report after it.
+    const entry = entryFraction([last.x, last.z], [update.x, update.z], target.stop, TARGET_RADIUS);
+
     const progress: ProgressMessage = {
       t: "progress",
       id,
@@ -631,6 +640,7 @@ export class RaceRoomCore {
       leg: player.leg,
       deliveries: player.deliveries,
       checkpointIndex: player.checkpointIndex,
+      elapsedMs: Math.round(last.at + entry * (now - last.at) - race),
     };
 
     if (

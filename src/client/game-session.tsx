@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { generateCity, generateOrders } from "../shared/city";
+import { courseKey } from "../shared/game-modes";
 import { ArcadeAudio } from "./game/arcade-audio";
 import { Game } from "./game/game";
 import { useGameStore } from "./store";
@@ -19,6 +20,8 @@ export default function GameSession() {
     [seed],
   );
 
+  const course = useMemo(() => world && courseKey(world.seed, world.city), [world]);
+
   return (
     <div
       style={{
@@ -29,9 +32,11 @@ export default function GameSession() {
       }}
     >
       <ArcadeAudio />
-      {world ? <Game seed={world.seed} city={world.city} orders={world.orders} /> : null}
-      <Lobby />
-      <HUD city={world?.city} orders={world?.orders} />
+      {world && course ? (
+        <Game seed={world.seed} city={world.city} orders={world.orders} course={course} />
+      ) : null}
+      <Lobby course={course} />
+      <HUD city={world?.city} orders={world?.orders} course={course} />
       <CityViewOverlay />
       {phase === "countdown" || phase === "racing" ? <Countdown /> : null}
       {phase === "finished" ? <WinnerScreen /> : null}

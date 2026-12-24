@@ -1,5 +1,5 @@
 import { BOOST_MAX_SPEED } from "../../shared/vehicle";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DELIVERIES_TO_WIN, type PlayerPub } from "../../shared/protocol";
 import {
   CHECKPOINT_COUNT,
@@ -26,7 +26,9 @@ import { MAX_DRAFT, SLINGSHOT_MIN_DRAFT } from "../game/slipstream";
 import { cameraPose, drivingTelemetry, ownPose, requestCarRecovery } from "../game/driving-state";
 import { close, rejoin, send } from "../net";
 import { ownPlayer, remotePositions, useGameStore } from "../store";
+import { ghostPose } from "../game/ghost-path";
 import { CityViewButton } from "./city-view";
+import { SplitFlag, SprintBest, SprintResultPanel } from "./sprint-best";
 
 function leaveRoom() {
   close();
@@ -70,7 +72,11 @@ function InviteLink() {
   );
 }
 
-export function Lobby() {
+interface LobbyProps {
+  course?: string;
+}
+
+export function Lobby({ course }: LobbyProps) {
   const phase = useGameStore((state) => state.phase);
   const players = useGameStore((state) => state.players);
   const room = useGameStore((state) => state.roomCode);
@@ -92,6 +98,7 @@ export function Lobby() {
         <strong>{room}</strong>
       </div>
       <p className="lobby-mode-description">{GAME_MODES[mode].description}</p>
+      {mode === "checkpoint" && course ? <SprintBest course={course} /> : null}
       <div className="lobby-roster">
         {players.map((player, index) => (
           <div className="lobby-driver" key={player.id}>
@@ -144,7 +151,7 @@ interface MinimapProps {
   checkpoint?: boolean;
 }
 
-interface HudProps {
+interface HudProps extends LobbyProps {
   city?: City;
   orders?: Order[];
 }
@@ -445,6 +452,15 @@ function Minimap({ city, target, dropoff, checkpoint = false }: MinimapProps) {
         context.fill();
       }
 
+      // Your best run is a hollow ring, so it never reads as a rival.
+      if (ghostPose.active) {
+        context.strokeStyle = "#c9fbff";
+        context.lineWidth = 2;
+        context.beginPath();
+        context.arc(mapX(ghostPose.x), mapZ(ghostPose.z), 4, 0, Math.PI * 2);
+        context.stroke();
+      }
+
       // Own car as an arrow: world +z is map +y, so the heading maps straight across.
       const sx = mapX(ownPose.x);
       const sz = mapZ(ownPose.z);
@@ -531,6 +547,7 @@ interface RacePlayerProps {
 
 interface DestinationProps extends RacePlayerProps {
   target?: Place;
+  children?: ReactNode;
 }
 
 interface RacePanelProps extends RacePlayerProps {
@@ -594,7 +611,7 @@ function destinationLabel(mode: GameMode, self: PlayerPub) {
   return self.leg === "pickup" ? "PICK UP" : "DROP OFF";
 }
 
-function DestinationBanner({ mode, self, target }: DestinationProps) {
+function DestinationBanner({ mode, self, target, children }: DestinationProps) {
   const checkpoint = mode === "checkpoint";
   const free = mode === "free";
   const distance = target ? Math.hypot(target.stop[0] - ownPose.x, target.stop[1] - ownPose.z) : 0;
@@ -641,6 +658,7 @@ function DestinationBanner({ mode, self, target }: DestinationProps) {
           </svg>
         </>
       )}
+      {children}
     </section>
   );
 }
@@ -702,7 +720,7 @@ function hudClassName(hasDriftCharge: boolean) {
   return `arcade-hud ${fast ? "is-fast" : ""} ${drivingTelemetry.padPulse > 0 ? "is-pad-boost" : ""} ${drivingTelemetry.rushTier ? `is-rushing rush-tier-${drivingTelemetry.rushTier}` : ""} ${hasDriftCharge ? "has-drift-charge" : ""}`;
 }
 
-export function HUD({ city, orders = EMPTY_ORDERS }: HudProps) {
+export function HUD({ city, orders = EMPTY_ORDERS, course }: HudProps) {
   const phase = useGameStore((state) => state.phase);
   const self = useGameStore(ownPlayer);
   const connected = useGameStore((state) => state.connected);
@@ -763,7 +781,9 @@ export function HUD({ city, orders = EMPTY_ORDERS }: HudProps) {
         ← CHANGE MODE / LEAVE
       </button>
 
-      <DestinationBanner mode={mode} self={self} target={target} />
+      <DestinationBanner mode={mode} self={self} target={target}>
+        {checkpoint && course ? <SplitFlag course={course} /> : null}
+      </DestinationBanner>
       <RacePanel mode={mode} self={self} now={now} />
       <section
         className="speed-cluster"
@@ -886,6 +906,7 @@ function Reconnect() {
 export function WinnerScreen() {
   const standings = useGameStore((state) => state.standings) ?? [];
   const mode = useGameStore((state) => state.mode);
+  const record = useGameStore((state) => state.sprintResult?.record);
 
   const tied =
     mode === "rush" &&
@@ -896,7 +917,10 @@ export function WinnerScreen() {
     <div className="modal-backdrop winner-backdrop">
       <section className="arcade-panel winner-panel">
         <div className="panel-kicker">{GAME_MODES[mode].name.toUpperCase()}</div>
-        <h1>{mode === "rush" ? "TIME'S UP!" : "RACE COMPLETE!"}</h1>
+        <h1 className={record ? "is-record" : ""}>
+          {record ? "NEW RECORD!" : mode === "rush" ? "TIME'S UP!" : "RACE COMPLETE!"}
+        </h1>
+        {mode === "checkpoint" && <SprintResultPanel />}
         {tied && <p className="result-tie">A SHARED FIRST PLACE!</p>}
         {standings.map((player, index) => (
           <div

@@ -10,6 +10,7 @@
     "isolatedModules": true,
     "moduleDetection": "force",
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "strict": true,
     "types": ["node"]
   },
@@ -21,6 +22,6 @@
     "vitest.alarm.config.ts",
     "e2e.config.ts",
     "test/e2e/**/*.ts",
-    "src/shared/wire-schema.ts"
+    "src/shared"
   ]
 }

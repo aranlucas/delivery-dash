@@ -2,12 +2,18 @@ import assert from "node:assert/strict";
 import { test, vi, type TestContext } from "vitest";
 import { findCarRecovery, type RecoveryPose } from "@/client/game/car-recovery.ts";
 import { generateCity, generateOrders } from "@/shared/city.ts";
-import { CHECKPOINT_COUNT, getObjective, type GameMode } from "@/shared/game-modes.ts";
+import {
+  CHECKPOINT_COUNT,
+  dailyCourseSeed,
+  getObjective,
+  type GameMode,
+} from "@/shared/game-modes.ts";
 import {
   COUNTDOWN_MS,
   DELIVERIES_TO_WIN,
   FINISH_LINGER_MS,
   MAX_PLAYERS,
+  TARGET_RADIUS,
   TICK_HZ,
   type ClientMessage,
 } from "@/shared/protocol.ts";
@@ -626,6 +632,35 @@ test("instant jumps cannot score even after eviction or repeated reports", async
   assert.equal(game.sockets[0].messages.filter((m) => m.t === "progress").length, 1);
   await game.score();
   assert.equal(game.sockets[0].messages.filter((m) => m.t === "progress").length, 2);
+});
+
+test("only new Checkpoint Sprint rooms share the daily course", async (t) => {
+  const today = dailyCourseSeed(1_000_000);
+  assert.equal((await setup(t, "checkpoint")).storage.room().seed, today);
+  assert.notEqual((await setup(t, "delivery")).storage.room().seed, today);
+});
+
+test("a gate time is when the car crossed the edge, not when the next report arrived", async (t) => {
+  const game = await setup(t, "checkpoint");
+  await game.start();
+  const start = Date.now();
+  const { seed, players } = game.storage.room();
+  const [player] = Object.values(players);
+  const city = generateCity(seed);
+  const gate = required(getObjective("checkpoint", city, generateOrders(seed), player)).stop;
+
+  const report = (elapsedMs: number, metresOutside: number) => {
+    game.advance(start + elapsedMs);
+    const x = gate[0] - TARGET_RADIUS - metresOutside;
+
+    return game.send(0, { t: "pos", x, z: gate[1], y: 0.8, yaw: 0, speed: 40 });
+  };
+
+  await report(30_000, 3);
+  await report(30_100, -1);
+  const progress = required(game.sockets[0].messages.find((message) => message.t === "progress"));
+  // 3 of the 4 metres were outside the gate, so it was crossed 75 of the 100 ms in.
+  assert.equal(progress.elapsedMs, 30_075);
 });
 
 test("repeated readiness skips storage and unjoined sockets receive no broadcasts", async (t) => {

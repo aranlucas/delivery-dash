@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import * as THREE from "three";
-import { relativeBearing, worldBearing } from "@/shared/nav.ts";
+import { entryFraction, relativeBearing, worldBearing } from "@/shared/nav.ts";
 
 const HALF_PI = Math.PI / 2;
 
@@ -52,5 +52,22 @@ test("relativeBearing is stable after accumulated spins", () => {
   for (const yaw of [-9 * Math.PI, -Math.PI, 0, Math.PI, 7 * Math.PI]) {
     const bearing = relativeBearing(0, 0, yaw, 10, 3);
     assert.ok(bearing > -Math.PI - 1e-9 && bearing <= Math.PI + 1e-9);
+  }
+});
+
+test("entryFraction finds where a move first touches the circle", () => {
+  const gate = [100, 50] as const;
+
+  for (const [name, from, to, expected] of [
+    ["head-on, stopping inside", [80, 50], [100, 50], 0.5],
+    ["straight through and out the far side", [80, 50], [120, 50], 0.25],
+    // 6 m off centre, a 10 m circle is 8 m wide on each side.
+    ["off-centre", [80, 56], [100, 56], 0.6],
+    ["ending on the rim", [80, 50], [90, 50], 1],
+    ["starting inside", [95, 50], [105, 50], 1],
+    ["not moving", [80, 50], [80, 50], 1],
+  ] as const) {
+    const actual = entryFraction(from, to, gate, 10);
+    assert.ok(Math.abs(actual - expected) < 1e-9, `${name}: got ${actual}, want ${expected}`);
   }
 });

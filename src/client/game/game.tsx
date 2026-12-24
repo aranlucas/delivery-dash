@@ -9,6 +9,7 @@ import { CityLighting } from "./lighting";
 import { City } from "./city";
 import { OwnCar } from "./car";
 import { RemoteCar } from "./remote-car";
+import { SprintGhost } from "./sprint-ghost";
 import { CheckpointGate, TargetBeacon, TargetPointer } from "./target-beacon";
 import { ChaseCamera } from "./chase-camera";
 import { CityViewCamera } from "./city-view-camera";
@@ -21,9 +22,10 @@ interface GameProps {
   seed: number;
   city: CityData;
   orders: Order[];
+  course: string;
 }
 
-export function Game({ seed, city, orders }: GameProps) {
+export function Game({ seed, city, orders, course }: GameProps) {
   return (
     <Canvas
       shadows="percentage"
@@ -34,7 +36,7 @@ export function Game({ seed, city, orders }: GameProps) {
       camera={{ position: [0, 5.4, -10], fov: 62, near: 0.35, far: 6000 }}
       dpr={[1, 1.5]}
     >
-      <Scene seed={seed} city={city} orders={orders} />
+      <Scene seed={seed} city={city} orders={orders} course={course} />
     </Canvas>
   );
 }
@@ -102,6 +104,7 @@ interface SceneProps {
   seed: number;
   city: CityData;
   orders: Order[];
+  course: string;
 }
 
 // Software WebGL can expose float buffers yet take seconds to render the shadow
@@ -119,7 +122,7 @@ function isSoftwareRenderer(renderer: THREE.WebGLRenderer) {
   return /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(name);
 }
 
-function Scene({ seed, city, orders }: SceneProps) {
+function Scene({ seed, city, orders, course }: SceneProps) {
   // Traffic must advance before default-priority collision and fleet callbacks.
   useFrame(({ clock }) => updateTraffic(city, clock.elapsedTime), -1);
   const players = useGameStore((s) => s.players);
@@ -157,6 +160,7 @@ function Scene({ seed, city, orders }: SceneProps) {
         carrying={self.leg === "dropoff"}
         controlsEnabled={!inspecting}
       />
+      {mode === "checkpoint" && <SprintGhost course={course} />}
       {players.map((p) =>
         p.id === self.id ? null : (
           <RemoteCar

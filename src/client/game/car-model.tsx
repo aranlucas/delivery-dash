@@ -157,6 +157,8 @@ interface CarModelProps {
   color: string;
   lod?: CarLod;
   animateWheels?: boolean;
+  /** Draws the merged car in this one material, without shadows. */
+  ghostMaterial?: THREE.Material;
 }
 
 export function CarModel({
@@ -164,6 +166,7 @@ export function CarModel({
   color,
   lod = "full",
   animateWheels = false,
+  ghostMaterial,
 }: CarModelProps) {
   const bodyMaterial = useMemo(
     () =>
@@ -181,6 +184,17 @@ export function CarModel({
   useEffect(() => () => bodyMaterial.dispose(), [bodyMaterial]);
   const geometry = useVehicleAsset(kind);
   const spec = CAR_SPECS[kind];
+
+  if (ghostMaterial) {
+    return (
+      <>
+        <mesh geometry={geometry.body} material={ghostMaterial} />
+        <mesh geometry={geometry.glass} material={ghostMaterial} />
+        <mesh geometry={geometry.fleetTrim} material={ghostMaterial} />
+        <mesh geometry={geometry.topper} material={ghostMaterial} />
+      </>
+    );
+  }
 
   return (
     <>
