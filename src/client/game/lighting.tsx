@@ -7,8 +7,12 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 
+interface CityLightingProps {
+  ambientOcclusion: boolean;
+}
+
 /** Ground the tyres, street furniture and awnings in the same light as the road. */
-export function CityLighting() {
+export function CityLighting({ ambientOcclusion }: CityLightingProps) {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
@@ -22,20 +26,29 @@ export function CityLighting() {
     }
 
     const pipeline = new EffectComposer(gl);
-    // GTAO reconstructs normals from the main depth buffer. A second geometry
-    // pass would render the entire city twice. GTAO and Output each swap once.
-    const depthTexture = new DepthTexture(1, 1);
-    pipeline.readBuffer.depthTexture = depthTexture;
     pipeline.readBuffer.samples = Math.min(4, gl.capabilities.maxSamples);
-    const occlusion = new GTAOPass(scene, camera, 1, 1, { depthTexture });
-    occlusion.updateGtaoMaterial({ radius: 1.25, thickness: 0.48, samples: 12 });
-    occlusion.updatePdMaterial({ radius: 5, samples: 8 });
-    occlusion.blendIntensity = 0.74;
     const bloom = new UnrealBloomPass(new Vector2(1, 1), 0.15, 0.24, 1.3);
     pipeline.addPass(new RenderPass(scene, camera));
-    pipeline.addPass(occlusion);
+    let occlusion: GTAOPass | undefined;
+
+    if (ambientOcclusion) {
+      // GTAO reconstructs normals from the main depth buffer. A second geometry
+      // pass would render the entire city twice.
+      const depthTexture = new DepthTexture(1, 1);
+      pipeline.readBuffer.depthTexture = depthTexture;
+      occlusion = new GTAOPass(scene, camera, 1, 1, { depthTexture });
+      occlusion.updateGtaoMaterial({ radius: 1.25, thickness: 0.48, samples: 12 });
+      occlusion.updatePdMaterial({ radius: 5, samples: 8 });
+      occlusion.blendIntensity = 0.74;
+      pipeline.addPass(occlusion);
+    }
+
     pipeline.addPass(bloom);
-    pipeline.addPass(new OutputPass());
+    const output = new OutputPass();
+    // Swaps must stay even so every frame draws the scene into the multisampled buffer.
+    // GTAO and Output each swap once; without GTAO, Output must not swap either.
+    output.needsSwap = ambientOcclusion;
+    pipeline.addPass(output);
     composer.current = pipeline;
     const { info } = pipeline.renderer;
     const autoReset = info.autoReset;
@@ -49,17 +62,17 @@ export function CityLighting() {
         pass.dispose();
       }
 
-      occlusion.gtaoMaterial.dispose();
-      occlusion.blendMaterial.dispose();
+      occlusion?.gtaoMaterial.dispose();
+      occlusion?.blendMaterial.dispose();
       bloom.materialHighPassFilter.dispose();
       pipeline.dispose();
     };
-  }, [camera, gl, scene]);
+  }, [camera, gl, scene, ambientOcclusion]);
 
   useLayoutEffect(() => {
     composer.current?.setPixelRatio(dpr);
     composer.current?.setSize(size.width, size.height);
-  }, [camera, gl, scene, dpr, size.width, size.height]);
+  }, [camera, gl, scene, ambientOcclusion, dpr, size.width, size.height]);
 
   useFrame((_, delta) => {
     if (composer.current) {
