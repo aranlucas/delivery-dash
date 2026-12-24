@@ -3,6 +3,7 @@ dist
 .wrangler
 .env*
 !.env.example
+!.env.schema
 .dev.vars*
 *.tsbuildinfo
 .DS_Store

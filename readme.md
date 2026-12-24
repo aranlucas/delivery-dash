@@ -33,6 +33,8 @@ pnpm dev
 
 Open <https://delivery-dash.localhost>, served by [Portless](https://github.com/vercel-labs/portless); its first run may ask for `sudo`.
 
+`pnpm dev` runs through [varlock](https://varlock.dev) and reads `.env.schema`, which pulls values from the `/delivery-dash` folder of our Infisical using the Keychain login `infisical-personal-dev`. The game needs no secrets today. Without that login, run `NO_INFISICAL=true pnpm dev`.
+
 ## Check and deploy
 
 ```bash
