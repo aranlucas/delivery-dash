@@ -12,3 +12,23 @@ export function relativeBearing(x: number, z: number, yaw: number, tx: number, t
 
   return Math.atan2(Math.sin(delta), Math.cos(delta));
 }
+
+type Point = readonly [number, number];
+
+/** How far along `from`→`to` the path enters a circle; 1 when it started inside. */
+export function entryFraction(from: Point, to: Point, center: Point, radius: number): number {
+  const dx = to[0] - from[0];
+  const dz = to[1] - from[1];
+  const cx = from[0] - center[0];
+  const cz = from[1] - center[1];
+  const outside = cx * cx + cz * cz - radius * radius;
+  const lengthSquared = dx * dx + dz * dz;
+  const approach = -(cx * dx + cz * dz);
+  const discriminant = approach * approach - lengthSquared * outside;
+
+  if (outside <= 0 || approach <= 0 || discriminant < 0) {
+    return 1;
+  }
+
+  return Math.min(1, (approach - Math.sqrt(discriminant)) / lengthSquared);
+}

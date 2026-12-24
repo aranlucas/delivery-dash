@@ -32,7 +32,7 @@ export const GAME_MODES: Record<GameMode, GameModeInfo> = {
   },
   checkpoint: {
     name: "Checkpoint Sprint",
-    description: `Reach ${CHECKPOINT_COUNT} city checkpoints in sequence.`,
+    description: `Reach ${CHECKPOINT_COUNT} checkpoints in sequence. Everyone gets the same new course each day.`,
     tagline: `${CHECKPOINT_COUNT} CHECKPOINTS`,
     color: "#48d7ff",
   },
@@ -116,6 +116,16 @@ export function getObjective(
   return player.leg === "pickup"
     ? city.restaurants[order.restaurantId]
     : city.houses[order.houseId];
+}
+
+/** City seed of the Checkpoint Sprint course everyone shares for one UTC day, e.g. 20261223. */
+export function dailyCourseSeed(now: number): number {
+  return Number(new Date(now).toISOString().slice(0, 10).replaceAll("-", ""));
+}
+
+/** Names a course by its gates, so a changed city generator never matches an old best time. */
+export function courseKey(seed: number, city: City): string {
+  return [seed, ...getCheckpoints(city).flatMap(({ stop }) => stop.map(Math.round))].join(",");
 }
 
 type StandingPlayer = Pick<PlayerPub, "id" | "deliveries" | "orderIndex" | "checkpointIndex">;

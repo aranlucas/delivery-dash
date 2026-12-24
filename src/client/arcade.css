@@ -1499,6 +1499,137 @@ button.invite-link {
   letter-spacing: 0.1em;
 }
 
+.sprint-best {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-left: 4px solid var(--cyan);
+  background: #00dcff14;
+}
+.sprint-best > span {
+  color: var(--cyan);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+}
+.sprint-best > strong {
+  display: block;
+  color: var(--yellow);
+  font:
+    400 30px/1.2 Bangers,
+    sans-serif;
+  letter-spacing: 0.04em;
+}
+.sprint-best > strong small {
+  color: var(--cream);
+  font-size: 15px;
+}
+.sprint-best > p {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.sprint-best > div {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+.sprint-best button {
+  flex: 1;
+  padding: 7px;
+  border: 1px solid #ffffff50;
+  color: var(--cream);
+  background: var(--ink);
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.sprint-best button[aria-pressed="true"] {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+.split-flag {
+  margin-top: 6px;
+  color: var(--cream);
+  font-family: Bangers, sans-serif;
+  font-style: italic;
+}
+.split-flag output {
+  display: flex;
+  width: fit-content;
+  margin: auto;
+  gap: 12px;
+  align-items: center;
+  padding: 3px 22px 5px;
+  background: var(--ink);
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  animation: split-pop 0.32s cubic-bezier(0.15, 1.5, 0.4, 1) both;
+}
+.split-flag small {
+  font-size: 17px;
+  letter-spacing: 0.06em;
+}
+.split-flag strong {
+  color: var(--yellow);
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 1.1;
+}
+.split-flag.is-ahead strong,
+.sprint-result .is-ahead dd {
+  color: var(--green);
+}
+.split-flag.is-behind strong,
+.sprint-result .is-behind dd {
+  color: var(--red);
+}
+.split-flag > span {
+  display: block;
+  color: var(--cyan);
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  -webkit-text-stroke: 4px var(--ink);
+  paint-order: stroke fill;
+}
+@keyframes split-pop {
+  from {
+    transform: scale(1.7) rotate(-4deg);
+    opacity: 0;
+  }
+}
+
+.winner-panel h1.is-record {
+  color: var(--ink);
+  background: var(--yellow);
+  box-shadow: 7px 8px 0 #0009;
+  transform: rotate(-2deg) skewX(-6deg);
+  animation: split-pop 0.5s cubic-bezier(0.15, 1.5, 0.4, 1) both;
+}
+.sprint-result {
+  display: flex;
+  justify-content: center;
+  gap: 26px;
+  margin: 18px 0;
+}
+.sprint-result dt {
+  color: #a7b2bf;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+}
+.sprint-result dd {
+  margin: 0;
+  font:
+    400 36px/1.15 Bangers,
+    sans-serif;
+  letter-spacing: 0.03em;
+}
+.sprint-result.is-record > div:first-child dd {
+  color: var(--yellow);
+}
+.sprint-result-note {
+  color: #aeb9c5;
+}
+
 /* The full-width cockpit leaves the horizon open between the clock and standings. */
 @media (min-width: 901px) {
   .race-panel {
@@ -1647,6 +1778,11 @@ button.invite-link {
     left: 12px;
     max-width: 140px;
     font-size: 8px;
+  }
+  /* Below the leave and City View buttons, clear of the standings on the right. */
+  .split-flag {
+    width: fit-content;
+    margin-top: 60px;
   }
 
   .lobby-panel {

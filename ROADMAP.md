@@ -13,7 +13,6 @@
 - **Gamepad support:** drive, drift, boost, hop and trick with a controller.
 - **Bump rivals:** cars push each other instead of passing through.
 - **Spectate:** watch a race in progress and join the next round.
-- **Checkpoint best times:** beat your own Checkpoint Sprint time and race its ghost.
 
 ## Later
 

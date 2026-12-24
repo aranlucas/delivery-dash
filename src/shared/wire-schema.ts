@@ -93,6 +93,8 @@ export const serverMessageSchema = z.discriminatedUnion("t", [
     leg: legSchema,
     deliveries: z.number(),
     checkpointIndex: z.number(),
+    /** Race time at which the car reached the target. */
+    elapsedMs: z.number().optional(),
   }),
   z.object({ t: z.literal("win"), standings: z.array(standingSchema) }),
   z.object({ t: z.literal("error"), message: z.string() }),

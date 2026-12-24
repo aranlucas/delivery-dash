@@ -126,6 +126,11 @@ function handle(message: ServerMessage) {
         raceEndsAt: message.raceEndsAt,
         standings: message.standings,
       });
+
+      if (message.phase === "racing") {
+        store.set({ raceClock: performance.now(), splits: [], sprintResult: undefined });
+      }
+
       break;
     case "pos":
       remotePositions.set(message.id, { ...message, t: performance.now() });
@@ -144,6 +149,17 @@ function handle(message: ServerMessage) {
             : p,
         ),
       });
+
+      // A run counts only with every gate time, so a missing one leaves the list short.
+      if (
+        store.mode === "checkpoint" &&
+        message.id === store.selfId &&
+        message.elapsedMs !== undefined &&
+        message.checkpointIndex === store.splits.length + 1
+      ) {
+        store.set({ splits: [...store.splits, message.elapsedMs] });
+      }
+
       break;
     case "win":
       store.set({ phase: "finished", standings: message.standings });

@@ -2,6 +2,7 @@ import type { CityZone } from "../shared/city";
 import { create } from "zustand";
 import type { Phase, PlayerPub, Standing } from "../shared/protocol";
 import { DEFAULT_MODE, type GameMode } from "../shared/game-modes";
+import type { SprintResult } from "./best-runs";
 
 type RemotePosition = {
   x: number;
@@ -32,6 +33,11 @@ type GameState = {
   countdownEndsAt?: number;
   raceStartedAt?: number;
   raceEndsAt?: number;
+  /** performance.now() when the start signal arrived; the ghost and its recording run on it. */
+  raceClock?: number;
+  /** Own Checkpoint Sprint gate times for this race, in server race milliseconds. */
+  splits: number[];
+  sprintResult?: SprintResult;
   standings?: Standing[];
   connected: boolean;
   connecting: boolean;
@@ -56,6 +62,9 @@ const initial: Omit<GameState, "set" | "reset"> = {
   countdownEndsAt: undefined,
   raceStartedAt: undefined,
   raceEndsAt: undefined,
+  raceClock: undefined,
+  splits: [],
+  sprintResult: undefined,
   standings: undefined,
   lastError: undefined,
 };
