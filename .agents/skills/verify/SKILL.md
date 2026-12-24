@@ -5,67 +5,79 @@ description: Verify Delivery Dash by driving a two-player race in a headless bro
 
 # Verify Delivery Dash
 
-`pnpm run ci` covers the suites. This plays a race as two drivers against the real room Worker. No secrets are needed, and `--mode ci` keeps no room data.
+`pnpm run ci` covers the suites. This plays races against the real room Worker. No secrets are needed, and `--mode ci` keeps no room data. It does not use `pnpm dev`, which loads real settings.
+
+Run everything from the repository root in one zsh or bash shell.
 
 ## Launch
 
+The server runs through portless with a private proxy and a scratch home folder. Two runs can share a machine from two checkouts. Vite allows one preview per checkout.
+
 ```sh
-OUT=$(mktemp -d); echo $OUT
-pnpm install --frozen-lockfile && pnpm build
-node_modules/.bin/vite preview --mode ci --host 127.0.0.1 --port 5184 --strictPort > $OUT/app.log 2>&1 & echo $! > $OUT/app.pid
-curl -s -o /dev/null -w '%{http_code}\n' --retry 40 --retry-delay 1 --retry-connrefused http://127.0.0.1:5184/
-pw() { (cd $OUT && npx -y @playwright/cli@latest -s=delivery-dash "$@"); }
-tap() { pw --raw click "getByRole('button', { name: '$1' })"; }
-see() { pw --raw run-code "async page => { await page.getByText('$1').first().waitFor({ timeout: 20000 }) }"; pw --raw eval '() => document.querySelector("#root").innerText.replace(/\s+/g, " ").slice(0, 190)'; }
-hold() { pw --raw run-code "async page => { await page.keyboard.down('$1'); await page.waitForTimeout($2); await page.keyboard.up('$1'); }"; }
-pw open http://127.0.0.1:5184/
+EVIDENCE=${VERIFY_EVIDENCE:-$(mktemp -d)}; RUN=$(mktemp -d); NAME=verify.delivery-dash
+export PORTLESS_STATE_DIR=$RUN/portless PORTLESS_HTTPS=0 PORTLESS_SYNC_HOSTS=0 CLOUDFLARE_DEV_REGISTRY_PATH=$RUN/registry
+export PORTLESS_PORT=$(node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
+portless() { HOME=$RUN/home node_modules/.bin/portless "$@"; }
+app() { export HOME=$RUN/home; exec node_modules/.bin/portless run --no-worktree --name $NAME node_modules/.bin/vite preview --mode ci; }
+start() {
+  app >> "$EVIDENCE/app.log" 2>&1 < /dev/null & APP=$!
+  URL=$(portless get $NAME --no-worktree)
+  curl -sf -o /dev/null -w '%{http_code}\n' --retry 40 --retry-delay 1 --retry-all-errors $URL/
+}
+mkdir -p "$EVIDENCE" "$RUN/home" && pnpm install --frozen-lockfile && HOME=$RUN/home pnpm build && start; echo "launch $?"
 ```
 
-Ready when curl prints `200`. A new shell needs `OUT` and the functions again; the browser session survives.
+`200` and `launch 0` mean the app answers. If not, read `$EVIDENCE/app.log` and stop.
+
+## Helpers
+
+```sh
+HOME=$RUN/home npm install --silent --prefix "$RUN/cli" @playwright/cli@0.1.27
+pw() { (cd "$EVIDENCE" && HOME=$RUN/home "$RUN/cli/node_modules/.bin/playwright-cli" -s="${RUN##*/}" "$@"); }
+quiet() { local out; out=$(pw --raw "$@") || { echo "FAILED: $*"; echo "$out"; return 1; }; }
+tap() { quiet click "getByRole('button', { name: '$1' })"; }
+hud() { pw --raw eval '() => document.querySelector("#root").innerText.replace(/\s+/g, " ").slice(0, 200)'; }
+see() { quiet run-code "async page => { await page.getByText('$1').first().waitFor({ timeout: ${2:-20}000 }) }" && hud; }
+host() { quiet goto $URL/; quiet fill "getByLabel('DRIVER NAME')" Ana; quiet click "getByText('$1', { exact: true })"; tap "${2:-START A NEW RACE}"; see 'COPY INVITE LINK'; CODE=$(pw --raw eval '() => document.querySelector(".room-code strong").textContent' | tr -d '"'); }
+drive() { pw --raw run-code "async page => { const read = async () => [parseInt(await page.locator('.speed-dial strong').innerText()), parseInt(await page.locator('.destination-banner b').innerText())]; const from = await read(); await page.keyboard.down('w'); let now = from; for (let i = 0; i < 100 && (now[0] < 20 || Math.abs(now[1] - from[1]) < 10); i++) { await page.waitForTimeout(100); now = await read(); } await page.keyboard.up('w'); return { from, now }; }"; }
+quiet open $URL/; hud
+```
+
+`hud` prints the screen's text. `host MODE` opens a room as Ana and sets `CODE`. `drive` holds **w** and prints `[km/h, metres to target]` before and during. Any `FAILED:` line is a finding.
+
+## Doctor
+
+```sh
+portless doctor > "$EVIDENCE/portless.txt" && echo "proxy is ours"
+[ "$(portless list --json | jq -r '.routes[] | "\(.hostname) \(.pid)"')" = "$NAME.localhost $APP" ] && echo "route is ours"
+BUILT=.cloudflare/output/v1/workers/default/assets/index.html
+[ -f $BUILT ] && [ -z "$(find src public index.html package.json pnpm-lock.yaml tsconfig*.json vite.config.ts cloudflare.config.ts -newer $BUILT)" ] && echo "build is current"
+curl -sf $URL/ | cmp -s - $BUILT && echo "this checkout's build"
+[ "$(curl -s -o /dev/null -w '%{http_code}' $URL/api/room/DOCS/ws)" = 426 ] && echo "room Worker answers"
+```
+
+Expect all five lines. If one is missing, do not drive this instance.
 
 ## Drive
 
-The host is tab 0. The guest is tab 1, in its own browser context.
+[features/README.md](features/README.md) lists each feature and defines `bot`, a second driver. Run the files your change touches, or all four for a change to shared code, the Worker or the build.
 
-```sh
-# Host opens a room, guest joins by invite: both names in the lobby
-pw --raw fill "getByLabel('DRIVER NAME')" Ana && tap 'START A NEW RACE' && see 'COPY INVITE LINK'
-CODE=$(pw --raw eval '() => document.querySelector("#root").innerText.match(/LINK\s+([A-Z]{4})\s/)[1]' | tr -d '"')
-pw tab-new "http://127.0.0.1:5184/?room=$CODE" --isolated-context=guest
-see 'Ana'
-# Both ready up. The race starts for both
-tap 'READY TO RACE' && pw --raw tab-select 0 && tap 'READY TO RACE' && see 'KM/H'
-# Host drives: speed rises and the distance to PICK UP changes
-hold w 3000 && see 'KM/H'
-pw screenshot --filename=host.png
-# Guest sees the host's car as a dot on the map
-pw --raw tab-select 1 && see 'KM/H' && tap 'Expand map'
-pw screenshot --filename=guest.png
-# Guest leaves mid-race: only Ana stays in the host's race panel
-pw --raw tab-close 1 && sleep 3 && see 'KM/H'
-# City View shows the whole island, then returns to the car
-tap 'CITY VIEW' && see 'OVERHEAD'
-pw screenshot --filename=city.png
-tap 'BACK TO DRIVING' && see 'KM/H'
-pw console error
-```
+## Evidence
 
-Open the screenshots. A blank canvas passes every DOM check, so the road, car and city must be judged by eye.
-
-Then try to break your change:
-
-- Play the mode you touched (pick **Rush Hour**, **Checkpoint Sprint** or **Free Drive** by its text on the menu). Drive through a real objective and check that the counter moves once.
-- Drop the connection mid-race: kill the server by its PID, wait for "CONNECTION LOST", run the `vite preview` and `curl` lines again, then use **REJOIN RACE**. Going offline in the browser does not close an open WebSocket.
-- Join a **Free Drive** that is already running, and open `/?room=GONE`: "Room not found. Ask for a new invite link."
-- Hold **w** into a building, then press **r**. The car must stop at the wall, then show "BACK ON THE ROAD" and stand on a street.
-- Press **v** while holding **w**. The car must stay put in City View and must not keep driving afterwards.
+Everything goes in `$EVIDENCE`, outside the repository. Open every screenshot: a blank canvas passes every text check, so judge the road, car and city by eye.
 
 ## Clean up
 
 ```sh
-pw close; kill $(cat $OUT/app.pid)
+pw close
+kill $APP; wait $APP
+portless list --json; portless proxy stop
+rm -rf "${RUN:?}"
+ls "$EVIDENCE"; echo "evidence: $EVIDENCE"; git status --short
 ```
+
+Expect `{"routes":[]}` and `Proxy stopped.` Keep `$EVIDENCE`. The checkout must show only your own changes.
 
 ## Report
 
-Give each step you ran, the HUD text that proves it, console errors, and the screenshot paths in `$OUT`. If the build or launch failed, quote the error from `$OUT/app.log`.
+Give each step you ran, the text that proves it, console errors and the evidence path. Say what was not covered: sound, frame rate, the full three-minute Rush Hour, and Cloudflare's hosted Durable Objects.
