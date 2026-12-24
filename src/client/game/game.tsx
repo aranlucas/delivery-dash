@@ -1,4 +1,4 @@
-import { Environment } from "@react-three/drei";
+import { Environment, PerformanceMonitor } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -14,6 +14,7 @@ import { CheckpointGate, TargetBeacon, TargetPointer } from "./target-beacon";
 import { ChaseCamera } from "./chase-camera";
 import { CityViewCamera } from "./city-view-camera";
 import { ownPose } from "./driving-state";
+import { slowFrameMonitor, useRenderQuality } from "./render-quality";
 import { updateTraffic } from "./traffic";
 import { makeHarborSky, SUN_OFFSET } from "./textures";
 import { PerfProbe } from "../ui/perf-overlay";
@@ -26,6 +27,8 @@ interface GameProps {
 }
 
 export function Game({ seed, city, orders, course }: GameProps) {
+  const { dpr } = useRenderQuality();
+
   return (
     <Canvas
       shadows="percentage"
@@ -34,7 +37,7 @@ export function Game({ seed, city, orders, course }: GameProps) {
         gl.toneMappingExposure = 1.12;
       }}
       camera={{ position: [0, 5.4, -10], fov: 62, near: 0.35, far: 6000 }}
-      dpr={[1, 1.5]}
+      dpr={dpr}
     >
       <Scene seed={seed} city={city} orders={orders} course={course} />
     </Canvas>
@@ -135,6 +138,7 @@ function Scene({ seed, city, orders, course }: SceneProps) {
   const self = ownPlayer({ players, selfId });
   const renderer = useThree((state) => state.gl);
   const software = useMemo(() => isSoftwareRenderer(renderer), [renderer]);
+  const { ambientOcclusion } = useRenderQuality();
   const sky = useMemo(() => makeHarborSky(), []);
   useEffect(() => () => sky.dispose(), [sky]);
 
@@ -192,7 +196,8 @@ function Scene({ seed, city, orders, course }: SceneProps) {
       ) : (
         <ChaseCamera grid={city.collisionGrid} ramps={city.ramps} />
       )}
-      {!software && <CityLighting />}
+      {!software && <CityLighting ambientOcclusion={ambientOcclusion} />}
+      <PerformanceMonitor {...slowFrameMonitor} />
       <PerfProbe />
     </Suspense>
   );
