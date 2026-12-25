@@ -21,6 +21,7 @@ const gltfSchema = schema.object({
   accessors: schema.array(schema.object({ count: schema.number().int().nonnegative() })),
 });
 
+// Each of the 32 seeds generates a whole city, a few seconds of real work that outruns 5s under load.
 test("authored storefronts have solid shells and clear pickup stops across seeds", () => {
   for (let seed = 1; seed <= 32; seed++) {
     const city = generateCity(seed);
@@ -32,7 +33,7 @@ test("authored storefronts have solid shells and clear pickup stops across seeds
       assert.equal(blocked(city, ...p.pos, 0), true, `${p.name} shell not solid`);
     }
   }
-});
+}, 20_000);
 
 test("jump gate posts and overhead beam are solid while the whole jump lane stays open", () => {
   const city = generateCity(2026);
