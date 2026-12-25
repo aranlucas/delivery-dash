@@ -22,7 +22,8 @@ port() { node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=
 portless() { iso "$COPY/node_modules/.bin/portless" "$@"; }
 tree() { local p; for p in $(pgrep -P $1); do echo $p; tree $p; done; }
 track() { ps -ww -o pid=,lstart=,command= -p "$( (echo $1; tree $1) | paste -sd, -)" >> "$RUN/procs"; }
-alive() { ps -ww -o pid=,lstart=,command= -p "$(awk '{print $1}' "$RUN/procs" | paste -sd, -)" 2> /dev/null | grep -Fxf "$RUN/procs" | awk '{print $1}'; }
+strays() { ps -axww -o pid=,lstart=,command= | grep -F "${RUN:?}/" | grep -vF 'grep -F' >> "$RUN/procs"; }   # runs from this run's folder, but Launch was interrupted before it was recorded
+alive() { ps -ww -o pid=,lstart=,command= -p "$(awk '{print $1}' "$RUN/procs" | sort -u | paste -sd, -)" 2> /dev/null | grep -Fxf "$RUN/procs" | awk '{print $1}'; }
 app() { cd "$COPY" && export HOME=$RUN/home && exec node_modules/.bin/portless run --no-worktree --name $NAME node_modules/.bin/vite preview --mode ci; }
 start() {
   app >> "$EVIDENCE/app.log" 2>&1 < /dev/null & APP=$!
@@ -86,14 +87,14 @@ Everything goes in `$EVIDENCE`, outside the repository. Open every screenshot: a
 ## Clean up
 
 ```sh
-[ -n "$APP" ] && { browser close; [ -s "$PORTLESS_STATE_DIR/proxy.pid" ] && portless proxy stop; }
+[ -n "$APP" ] && { browser close; strays; [ -s "$PORTLESS_STATE_DIR/proxy.pid" ] && portless proxy stop; }
 alive | xargs kill 2> /dev/null; for i in 1 2 3 4 5 6 7 8 9 10; do [ -z "$(alive)" ] && break; sleep 0.5; done
 alive | xargs kill -9 2> /dev/null; sleep 0.2; [ -z "$(alive)" ] && echo "all processes stopped"
 rm -rf "${RUN:?}"
 ls "$EVIDENCE"; echo "evidence: $EVIDENCE"; git status --short
 ```
 
-Expect `Proxy stopped.` and `all processes stopped`. This also works after a crash: `$RUN/procs` lists every process that Launch started. Keep `$EVIDENCE`. The checkout must show only your own changes.
+Expect `Proxy stopped.` and `all processes stopped`. This also works after a crash: it stops the processes in `$RUN/procs` and any other that runs from `$RUN`. Keep `$EVIDENCE`. The checkout must show only your own changes.
 
 ## Report
 
