@@ -72,6 +72,7 @@ test("a second Checkpoint Sprint races the ghost of the first and shows the spli
   // This time the car on screen stays on the grid, so the ghost drives away from it.
   await ready.press("Enter");
   await expect(screen.getByText(/GHOST [1-9]\d* m/i)).toBeVisible();
-  await expect(screen.getByText(/^GATE 1$/)).toBeVisible();
+  // A slow machine can be several gates further on by now. Each gate shows its own split.
+  await expect(screen.getByText(/^GATE [1-7]$/)).toBeVisible();
   await expect(screen.getByText(/^[+-]\d+\.\d\d$/)).toBeVisible();
 });

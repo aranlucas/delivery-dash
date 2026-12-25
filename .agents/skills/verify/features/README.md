@@ -15,38 +15,39 @@
 
 ## Second driver
 
-`bot CODE [m/s] [name]` joins a room by invite over the real socket, gets ready and drives straight to its targets. It logs what it scores, how far it went and the server's time.
+`bot CODE [m/s] [name]` joins a room by invite over the real socket, gets ready and drives straight to its targets. It logs what it scores, how far it went and the server's time. In the background, start `node "$COPY/bot.mjs" $URL` itself: `kill $!` stops only the shell around a function.
 
 ```sh
-# bot CODE [m/s] [name]: a second driver on the real socket. It joins by invite, gets ready and drives to its targets.
-bot() { (exec node --input-type=module -e '
-  const [url, code, speed, name] = process.argv.slice(1);
-  const { generateCity, generateOrders } = await import("#app/shared/city.ts");
-  const { getObjective } = await import("#app/shared/game-modes.ts");
-  const ws = new WebSocket(`${url.replace("http", "ws")}/api/room/${code}/ws`);
-  const send = (message) => ws.send(JSON.stringify(message));
-  let me, mode, city, orders, x, z, last, racing, metres = 0;
-  ws.onopen = () => send({ t: "join", name, invite: true });
-  ws.onclose = ({ code }) => { console.log(name, "closed", code); process.exit(); };
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    if (m.t === "error") console.log(name, m.message);
-    if (m.t === "welcome") {
-      me = m.players.find((player) => player.id === m.id); mode = m.mode; city = generateCity(m.seed); orders = generateOrders(m.seed);
-      [x, z] = city.spawns[m.players.length - 1].pos; racing = m.phase === "racing"; last = Date.now(); send({ t: "ready", ready: true });
-      console.log(name, "joined", mode, m.phase);
-    }
-    if (m.t === "phase") { racing = m.phase === "racing"; last = Date.now(); console.log(name, m.phase, JSON.stringify(m.standings?.map((s) => s.name) ?? "")); }
-    if (m.t === "progress" && m.id === me.id) { Object.assign(me, m); console.log(name, "scored", m.leg, m.deliveries, m.checkpointIndex, `${Math.round(metres)} m in ${(m.elapsedMs / 1000).toFixed(1)} s`); }
-  };
-  setInterval(() => {
-    const target = racing && getObjective(mode, city, orders, me)?.stop, now = Date.now();
-    if (target) {
-      const far = Math.hypot(target[0] - x, target[1] - z), part = Math.min(1, (speed * (now - last)) / 1000 / (far || 1));
-      metres += far * part; x += (target[0] - x) * part; z += (target[1] - z) * part; send({ t: "pos", x, y: 0.8, z, yaw: 0, speed: 0 });
-    }
-    last = now;
-  }, 80);' $URL $1 ${2:-60} ${3:-Bo}); }
+cat > "${COPY:?}/bot.mjs" <<'JS'
+const [url, code, speed = 60, name = "Bo"] = process.argv.slice(2);
+const { generateCity, generateOrders } = await import("#app/shared/city.ts");
+const { getObjective } = await import("#app/shared/game-modes.ts");
+const ws = new WebSocket(`${url.replace("http", "ws")}/api/room/${code}/ws`);
+const send = (message) => ws.send(JSON.stringify(message));
+let me, mode, city, orders, x, z, last, racing, metres = 0;
+ws.onopen = () => send({ t: "join", name, invite: true });
+ws.onclose = ({ code }) => { console.log(name, "closed", code); process.exit(); };
+ws.onmessage = ({ data }) => {
+  const m = JSON.parse(data);
+  if (m.t === "error") console.log(name, m.message);
+  if (m.t === "welcome") {
+    me = m.players.find((player) => player.id === m.id); mode = m.mode; city = generateCity(m.seed); orders = generateOrders(m.seed);
+    [x, z] = city.spawns[m.players.length - 1].pos; racing = m.phase === "racing"; last = Date.now(); send({ t: "ready", ready: true });
+    console.log(name, "joined", mode, m.phase);
+  }
+  if (m.t === "phase") { racing = m.phase === "racing"; last = Date.now(); console.log(name, m.phase, JSON.stringify(m.standings?.map((s) => s.name) ?? "")); }
+  if (m.t === "progress" && m.id === me.id) { Object.assign(me, m); console.log(name, "scored", m.leg, m.deliveries, m.checkpointIndex, `${Math.round(metres)} m in ${(m.elapsedMs / 1000).toFixed(1)} s`); }
+};
+setInterval(() => {
+  const target = racing && getObjective(mode, city, orders, me)?.stop, now = Date.now();
+  if (target) {
+    const far = Math.hypot(target[0] - x, target[1] - z), part = Math.min(1, (speed * (now - last)) / 1000 / (far || 1));
+    metres += far * part; x += (target[0] - x) * part; z += (target[1] - z) * part; send({ t: "pos", x, y: 0.8, z, yaw: 0, speed: 0 });
+  }
+  last = now;
+}, 80);
+JS
+bot() { [ -n "$CHECKED" ] && node "$COPY/bot.mjs" $URL "$@"; }
 ```
 
 It uses the app's own city and mode code, so it needs no city map of its own.

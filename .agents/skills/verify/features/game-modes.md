@@ -19,7 +19,7 @@ Preconditions: the baseline in [README.md](README.md).
 1. Rush Hour. The clock counts down from three minutes. After the bot's delivery, Ana's panel lists `1 Bo 1` and `2 Ana 0`.
 
    ```sh
-   host 'Rush Hour'; bot $CODE > "$EVIDENCE/rush.log" & BOT=$!
+   host 'Rush Hour'; node "$COPY/bot.mjs" $URL $CODE > "$EVIDENCE/rush.log" & BOT=$!
    see 'Bo'; tap 'READY TO RACE'; see 'TIME LEFT'
    quiet run-code "async page => { await page.locator('.race-panel div em', { hasText: /^1$/ }).waitFor({ timeout: 60000 }) }"; hud; kill $BOT
    ```
@@ -27,7 +27,7 @@ Preconditions: the baseline in [README.md](README.md).
 2. Checkpoint Sprint. The bot passes the gates one at a time and wins. The log counts `1` to `8` with no gate skipped.
 
    ```sh
-   host 'Checkpoint Sprint'; bot $CODE > "$EVIDENCE/sprint.log" & BOT=$!
+   host 'Checkpoint Sprint'; node "$COPY/bot.mjs" $URL $CODE > "$EVIDENCE/sprint.log" & BOT=$!
    see 'Bo'; tap 'READY TO RACE'; see 'NEXT GATE'; see 'RACE COMPLETE' 100; kill $BOT; grep scored "$EVIDENCE/sprint.log"
    ```
 
@@ -35,7 +35,7 @@ Preconditions: the baseline in [README.md](README.md).
 
    ```sh
    host 'Free Drive' 'EXPLORE THE CITY'; tap 'READY TO EXPLORE'; see 'EXPLORING'
-   bot $CODE > "$EVIDENCE/free.log" & BOT=$!
+   node "$COPY/bot.mjs" $URL $CODE > "$EVIDENCE/free.log" & BOT=$!
    see 'Bo'; kill $BOT; cat "$EVIDENCE/free.log"
    ```
 
