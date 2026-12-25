@@ -27,7 +27,7 @@ Preconditions: the baseline in [README.md](README.md).
 2. The bot joins and gets ready, then both people do. The race starts for all three.
 
    ```sh
-   bot $CODE > "$EVIDENCE/bot.log" & BOT=$!
+   node "$COPY/bot.mjs" $URL $CODE > "$EVIDENCE/bot.log" & BOT=$!
    see 'Bo'; tap 'READY TO RACE'; quiet tab-select 0; tap 'READY TO RACE'; see 'KM/H'
    ```
 
