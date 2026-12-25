@@ -13,6 +13,13 @@ function run(args, env) {
   });
 }
 
+// CI gives each suite its own runner: `protocol` or `browser`, then flags for that runner.
+const [suite, ...flags] = process.argv.slice(2);
+
+if (suite && suite !== "protocol" && suite !== "browser") {
+  throw new Error(`Unknown suite "${suite}"; expected protocol or browser`);
+}
+
 mkdirSync(".e2e/logs", { recursive: true });
 
 const log = createWriteStream(".e2e/logs/vite.log");
@@ -54,8 +61,8 @@ try {
   };
 
   const [protocol, browser] = await Promise.all([
-    run(["test:integration"], env),
-    run(["exec", "e2e", "run"], env),
+    suite === "browser" ? 0 : run(["test:integration", ...flags], env),
+    suite === "protocol" ? 0 : run(["exec", "e2e", "run", ...flags], env),
   ]);
 
   process.exitCode = protocol || browser;

@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  ci:
+  check:
     if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -45,19 +45,67 @@ jobs:
           - name: Typecheck
             run: pnpm typecheck
 
+  # Software rendering and real-time races keep one runner busy for minutes, so each suite gets its own.
+  live:
+    name: live (${{ matrix.suite }})
+    if: ${{ github.event.pull_request.draft != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - protocol -t "rush routes"
+          - protocol -t "^(?!.*rush routes)"
+          - browser --shard=1/5
+          - browser --shard=2/5
+          - browser --shard=3/5
+          - browser --shard=4/5
+          - browser --shard=5/5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm, Node.js, and dependencies
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          cache: true
+          save-cache: false
+          require-lockfile: true
+
+      - name: Build and generate Worker types
+        run: pnpm exec cf build
+
       - name: Install Chromium for deterministic e2e
+        if: ${{ startsWith(matrix.suite, 'browser') }}
         run: |
           # Use e2e-web's locked Playwright CLI to install just the browser it launches in CI.
           playwright_package=$(node -p 'require.resolve("playwright-core/package.json", { paths: [require.resolve("@e2e-dev/web")] })')
           node "$(dirname "$playwright_package")/cli.js" install chromium --with-deps --only-shell
 
       - name: Real-worker protocol and browser journeys
-        run: pnpm test:live
+        run: pnpm test:live ${{ matrix.suite }}
 
       - name: Upload failure evidence
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-evidence
+          name: e2e-evidence-${{ strategy.job-index }}
           path: .e2e
           include-hidden-files: true
+
+  # One stable name for the merge rule. It fails unless every job above passed.
+  ci:
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
+    needs: [check, live]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done

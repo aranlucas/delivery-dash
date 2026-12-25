@@ -8,10 +8,13 @@ import { expect, test } from "vitest";
 const script = fileURLToPath(new URL("../../scripts/ci-live.mjs", import.meta.url));
 
 test.each([
-  ["none", 0],
-  ["protocol", 7],
-  ["browser", 7],
-])("the preview command propagates %s suite failure and runs both suites", (failed, exitCode) => {
+  { args: [], failed: "none", exitCode: 0, ran: ["protocol", "browser"] },
+  { args: [], failed: "protocol", exitCode: 7, ran: ["protocol", "browser"] },
+  { args: [], failed: "browser", exitCode: 7, ran: ["protocol", "browser"] },
+  { args: ["protocol"], failed: "protocol", exitCode: 7, ran: ["protocol"] },
+  { args: ["browser", "--shard=1/5"], failed: "browser", exitCode: 7, ran: ["browser"] },
+])("the preview command with $args runs $ran and propagates $failed failure", (scenario) => {
+  const { args, failed, exitCode, ran } = scenario;
   const root = mkdtempSync(join(tmpdir(), "delivery-ci-live-"));
 
   try {
@@ -30,7 +33,7 @@ process.exitCode = process.env.FAILED_SUITE === suite ? 7 : 0;
       { mode: 0o755 },
     );
 
-    const result = spawnSync(process.execPath, [script], {
+    const result = spawnSync(process.execPath, [script, ...args], {
       cwd: root,
       encoding: "utf8",
       env: {
@@ -41,8 +44,8 @@ process.exitCode = process.env.FAILED_SUITE === suite ? 7 : 0;
       timeout: 4_000,
     });
 
-    expect(result.stdout).toContain("protocol reached the production fixture");
-    expect(result.stdout).toContain("browser reached the production fixture");
+    const reached = result.stdout.matchAll(/(\w+) reached the production fixture/g);
+    expect([...reached].map(([, suite]) => suite).toSorted()).toEqual(ran.toSorted());
     expect(result.status).toBe(exitCode);
   } finally {
     rmSync(root, { force: true, recursive: true });
