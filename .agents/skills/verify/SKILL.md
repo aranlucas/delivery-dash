@@ -86,7 +86,7 @@ Everything goes in `$EVIDENCE`, outside the repository. Open every screenshot: a
 ## Clean up
 
 ```sh
-[ -n "$APP" ] && { browser close; portless proxy stop; }
+[ -n "$APP" ] && { browser close; [ -s "$PORTLESS_STATE_DIR/proxy.pid" ] && portless proxy stop; }
 alive | xargs kill 2> /dev/null; for i in 1 2 3 4 5 6 7 8 9 10; do [ -z "$(alive)" ] && break; sleep 0.5; done
 alive | xargs kill -9 2> /dev/null; sleep 0.2; [ -z "$(alive)" ] && echo "all processes stopped"
 rm -rf "${RUN:?}"
