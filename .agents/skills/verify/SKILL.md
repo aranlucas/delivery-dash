@@ -182,10 +182,11 @@ Everything goes in `$EVIDENCE`, outside the repository. Open every screenshot: a
 ```sh
 cleanup() {
   local live i
-  snapshot_run || return 1
+  # Close this run's browser first: its CLI daemon is not a recorded process, so the snapshot would refuse it.
+  if [ -n "$OPENED" ]; then [ "$OPENED" = "$RUN" ] && browser close || return 1; OPENED=; SEAL=$(identity); fi
+  for i in {1..10}; do snapshot_run && break; [ "$i" = 10 ] && return 1; sleep 0.5; done
   [ ! -L "$RUN/portless" ] && [ ! -L "$RUN/portless/proxy.pid" ] || return 1
   if [ -e "$RUN/portless/proxy.pid" ]; then [ -n "$PROXY" ] && [ "$(cat "$RUN/portless/proxy.pid")" = "$PROXY" ] || return 1; fi
-  if [ -n "$OPENED" ]; then [ "$OPENED" = "$RUN" ] && browser close || return 1; OPENED=; SEAL=$(identity); fi
   for i in {1..10}; do
     live=$(inspect_run stop) || return 1
     [ "$live" = complete ] && break
