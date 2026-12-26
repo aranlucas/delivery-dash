@@ -27,7 +27,7 @@ Preconditions: the baseline in [README.md](README.md).
 2. The bot joins and gets ready, then both people do. The race starts for all three.
 
    ```sh
-   node "$COPY/bot.mjs" $URL $CODE > "$EVIDENCE/bot.log" & BOT=$!
+   start_bot "$CODE" > "$EVIDENCE/bot.log"
    see 'Bo'; tap 'READY TO RACE'; quiet tab-select 0; tap 'READY TO RACE'; see 'KM/H'
    ```
 
@@ -58,7 +58,7 @@ Preconditions: the baseline in [README.md](README.md).
 7. Let the bot finish. Ana sees `RACE COMPLETE!` with `Bo` first, then the lobby comes back for the next round. The log ends with `finished ["Bo","Ana"]`.
 
    ```sh
-   see 'RACE COMPLETE' 90; quiet screenshot --filename=result.png; see 'COPY INVITE LINK' 20; kill $BOT; tail -2 "$EVIDENCE/bot.log"
+   see 'RACE COMPLETE' 90; quiet screenshot --filename=result.png; see 'COPY INVITE LINK' 20; stop_child "$BOT"; tail -2 "$EVIDENCE/bot.log"
    pw console error
    ```
 
