@@ -7,38 +7,131 @@ description: Verify Delivery Dash by driving a two-player race in a headless bro
 
 `pnpm run ci` covers the suites. This plays races against the real room Worker. No secrets are needed, and `--mode ci` keeps no room data. It does not use `pnpm dev`, which loads real settings.
 
-Run everything from the repository root in one zsh or bash shell.
+Run everything from the repository root in one zsh or bash shell with Python 3 and lsof.
 
 ## Launch
 
 The run builds a copy of your working tree, without ignored files such as `.env.local`, and installs it with a temporary home folder. The checkout, your pnpm store and your settings stay untouched, and two runs can go side by side. The server runs through portless with a private proxy.
 
 ```sh
-REPO=$PWD; EVIDENCE=${VERIFY_EVIDENCE:-$(mktemp -d)}; RUN=$(mktemp -d) && : > "$RUN/.verify-run" || RUN=; COPY=$RUN/app NAME=verify.delivery-dash APP= CHECKED=
+REPO=$PWD RUN= COPY= SUMS= CHECKED= START= SEAL= OWNED= OPENED= APP= PROXY= PORTLESS_PORT= PORTLESS_STATE_DIR= NAME=verify.delivery-dash
+identity() { printf '%s\n' "$REPO" "$RUN" "$COPY" "$EVIDENCE" "$$" "$OWNED" "$OPENED" "$APP" "$PROXY" "$PORTLESS_PORT" "$PORTLESS_STATE_DIR"; }
+prepare_run() {
+  EVIDENCE=${VERIFY_EVIDENCE:-$(mktemp -d)} && [ -n "$EVIDENCE" ] && [ ! -L "$EVIDENCE" ] && mkdir -p "$EVIDENCE" &&
+    EVIDENCE=$(cd "$EVIDENCE" && pwd -P) && RUN=$(mktemp -d) && [ -n "$RUN" ] && RUN=$(cd "$RUN" && pwd -P) || { RUN=; return 1; }
+  COPY=$RUN/app; START=$(identity) && SEAL=$START && printf '%s\n' "$SEAL" > "$RUN/.verify-run"
+}
+valid_run() {
+  [ -n "$RUN" ] && [ -n "$SEAL" ] && [ "$COPY" = "$RUN/app" ] && [ -d "$EVIDENCE" ] && [ ! -L "$EVIDENCE" ] &&
+    [ "$(cd "$RUN" && pwd -P)" = "$RUN" ] && [ "$(cd "$EVIDENCE" && pwd -P)" = "$EVIDENCE" ] &&
+    [ -f "$RUN/.verify-run" ] && [ ! -L "$RUN/.verify-run" ] && [ "$(identity)" = "$SEAL" ] &&
+    printf '%s\n' "$START" | cmp - "$RUN/.verify-run"
+}
+prepare_run
 iso() { env -u PNPM_HOME -u XDG_CONFIG_HOME -u XDG_CACHE_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME HOME="${RUN:?}/home" "$@" < /dev/null; }
 files() { (cd "$REPO" && comm -23 <(git ls-files -co --exclude-standard | sort -u) <(git ls-files -d | sort -u)); }
 sums() { files | (cd "$REPO" && tr '\n' '\0' | xargs -0 shasum 2> /dev/null); }
 port() { node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'; }
 portless() { iso "$COPY/node_modules/.bin/portless" "$@"; }
-tree() { local p; for p in $(pgrep -P $1); do echo $p; tree $p; done; }
-track() { ps -ww -o pid=,lstart=,command= -p "$( (echo $1; tree $1) | paste -sd, -)" >> "$RUN/procs"; }
-strays() { ps -axww -o pid=,lstart=,command= | grep -F "${RUN:?}/" | grep -vF 'grep -F' >> "$RUN/procs"; }   # runs from this run's folder, but Launch was interrupted before it was recorded
-alive() { ps -ww -o pid=,lstart=,command= -p "$(awk '{print $1}' "$RUN/procs" | sort -u | paste -sd, -)" 2> /dev/null | grep -Fxf "$RUN/procs" | awk '{print $1}'; }
-app() { cd "$COPY" && export HOME=$RUN/home && exec node_modules/.bin/portless run --no-worktree --name $NAME node_modules/.bin/vite preview --mode ci; }
+remember() {
+  local row
+  row=$(LC_ALL=C ps -p "$1" -o pid=,ppid=,lstart=) && [ "$(printf '%s\n' "$row" | awk '{print $2}')" = "$$" ] || return 1
+  OWNED="${OWNED}
+$row"; SEAL=$(identity)
+}
+inspect_run() {
+  valid_run && [ -n "$START" ] || return 1
+  case "$(command -v ps):$(command -v lsof):$(command -v python3)" in /*:/*:/*) ;; *) return 1 ;; esac
+  LC_ALL=C python3 -I - "$$" "$RUN" "$EVIDENCE" "$OWNED" "$1" "$PORTLESS_PORT" <<'PYTHON'
+import os, signal, socket, subprocess, sys
+shell, run, evidence, saved, action, *ports = sys.argv[1:]
+def lines(*args):
+    return subprocess.check_output(args, text=True, errors="replace").splitlines()
+rows = [line.split(None, 7) for line in lines("ps","-axww","-o","pid=,ppid=,lstart=,command=")]
+ps = {r[0]:r for r in rows if len(r)>=7}
+cwd, logs, listeners = {}, set(), {}
+for line in lines("lsof","-nP","-d","cwd,1,2","-iTCP","-sTCP:LISTEN","-Fpn"):
+    if line.startswith("p"): pid = line[1:]
+    if line.startswith("f"): fd = line[1:]
+    if line.startswith("n"):
+        if fd=="cwd": cwd[pid] = line[1:]
+        elif line[1:].startswith((run+"/", evidence+"/")): logs.add(pid)
+        elif ":" in line: listeners.setdefault(line.rsplit(":",1)[1],set()).add(pid)
+for pid in (shell, str(os.getpid())): assert pid in ps and pid in cwd
+owned = set()
+for row in saved.splitlines():
+    if not row: continue
+    pid, parent, *start = row.split()
+    assert len(start)==5 and int(pid)>1
+    if pid in ps:
+        assert ps[pid][2:7]==start
+        owned.add(pid)
+    else:
+        try: os.kill(int(pid),0)
+        except ProcessLookupError: continue
+        sys.exit("Incomplete ps")
+while True:
+    children = {p for p,r in ps.items() if r[1] in owned} - owned
+    if not children: break
+    owned.update(children)
+for pid in owned: assert (cwd[pid]+"/").startswith(run+"/")
+assert logs <= owned and all(p in owned for p,c in cwd.items() if (c+"/").startswith(run+"/"))
+assert all(p in owned or all(x not in r[-1] for x in (run+"/log",run+"/app/")) for p,r in ps.items())
+for port in filter(None, ports):
+    assert listeners.get(port,set()) <= owned
+    if port not in listeners:
+        with socket.socket() as sock:
+            sock.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+            sock.bind(("127.0.0.1",int(port)))
+if action.startswith("child:"):
+    target = action[6:]
+    assert target in owned and ps[target][1]==shell
+    owned = {target}
+if action!="check":
+    for pid in owned:
+        if ps[pid][1] in owned: continue
+        current = lines("ps","-ww","-p",pid,"-o","lstart=,command=")
+        assert current[0].split(None,5)==ps[pid][2:]
+        os.kill(int(pid),signal.SIGTERM)
+for pid in owned: print(*ps[pid][:7])
+print("complete")
+PYTHON
+}
+stop_child() { valid_run && [ -n "$1" ] && inspect_run "child:$1" > /dev/null; }
+snapshot_run() {
+  local rows
+  rows=$(inspect_run check) && [ "${rows##*complete}" = "" ] && [ -n "$rows" ] && OWNED=${rows%complete} && SEAL=$(identity)
+}
+proxy_ready() {
+  [ ! -L "$RUN/portless" ] && [ ! -L "$RUN/portless/proxy.pid" ] && [ -n "$PROXY" ] &&
+    [ "$(cat "$RUN/portless/proxy.pid")" = "$PROXY" ] && portless doctor > "$EVIDENCE/portless.txt" &&
+    grep -Fq "PID file points to the responding proxy process: $PROXY" "$EVIDENCE/portless.txt"
+}
+start_proxy() {
+  local i
+  valid_run && [ "$PORTLESS_STATE_DIR" = "$RUN/portless" ] && [ ! -L "$PORTLESS_STATE_DIR" ] && [ -n "$PORTLESS_PORT" ] || return 1
+  (cd "$COPY" && export HOME=$RUN/home && exec node_modules/.bin/portless proxy start --foreground) > "$EVIDENCE/proxy.log" 2>&1 & PROXY=$!
+  remember "$PROXY" || return 1
+  for i in {1..50}; do [ -s "$RUN/portless/proxy.pid" ] && proxy_ready && return 0; sleep 0.2; done
+  return 1
+}
+app() { cd "$COPY" && export HOME=$RUN/home && exec node_modules/.bin/portless run --no-worktree --name "$NAME" node_modules/.bin/vite preview --mode ci; }
 start() {
+  valid_run && proxy_ready || return 1
   app >> "$EVIDENCE/app.log" 2>&1 < /dev/null & APP=$!
-  URL=$(portless get $NAME --no-worktree)
-  curl -sf -o /dev/null -w '%{http_code}\n' --retry 40 --retry-delay 1 --retry-all-errors $URL/; local answer=$?
-  track $APP; return $answer
+  remember "$APP" || return 1
+  URL=$(portless get "$NAME" --no-worktree)
+  curl -sf -o /dev/null -w '%{http_code}\n' --retry 40 --retry-delay 1 --retry-all-errors "$URL/"; local answer=$?
+  snapshot_run && return "$answer"
 }
 launch() {
-  [ -n "$RUN" ] && mkdir -p "$EVIDENCE" "$RUN/home" "$COPY" && : > "$RUN/procs" || return 1
+  valid_run && mkdir -p "$EVIDENCE" "$RUN/home" "$COPY" || return 1
   SUMS=$(sums); files | tar -C "$REPO" -cf - -T - | tar -xf - -C "$COPY" || return 1
   (cd "$COPY" && iso pnpm install --frozen-lockfile && iso pnpm build && iso npm install --silent --prefix "$RUN/cli" @playwright/cli@0.1.27) > "$EVIDENCE/build.log" 2>&1 || return 1
   export PORTLESS_STATE_DIR=$RUN/portless PORTLESS_HTTPS=0 PORTLESS_SYNC_HOSTS=0 CLOUDFLARE_DEV_REGISTRY_PATH=$RUN/registry PORTLESS_PORT=$(port)
-  start
+  SEAL=$(identity); start_proxy && start
 }
-launch; echo "launch $?"
+launch && echo "launch 0"
 ```
 
 `200` and `launch 0` mean something answers; Doctor proves that it is this app. If not, read `build.log` and `app.log` in `$EVIDENCE`, clean up and stop.
@@ -46,7 +139,7 @@ launch; echo "launch $?"
 ## Helpers
 
 ```sh
-browser() { (cd "$EVIDENCE" && iso "$RUN/cli/node_modules/.bin/playwright-cli" -s="${RUN##*/}" "$@"); }
+browser() { valid_run || return 1; if [ "$1" = open ]; then OPENED=$RUN; SEAL=$(identity); fi; (cd "$EVIDENCE" && iso "$RUN/cli/node_modules/.bin/playwright-cli" -s="${RUN##*/}" "$@"); }
 pw() { [ -n "$CHECKED" ] || { echo "STOP: Doctor has not passed" >&2; return 1; }; browser "$@"; }
 quiet() { local out; out=$(pw --raw "$@") || { echo "FAILED: $*"; echo "$out"; return 1; }; }
 tap() { quiet click "getByRole('button', { name: '$1' })"; }
@@ -62,14 +155,14 @@ drive() { pw --raw run-code "async page => { const read = async () => [parseInt(
 
 ```sh
 checks() {
-  portless doctor > "$EVIDENCE/portless.txt" && echo "proxy is ours" &&
+  proxy_ready && echo "proxy is ours" &&
     [ "$(portless list --json | jq -r '.routes[] | "\(.hostname) \(.pid)"')" = "$NAME.localhost $APP" ] && echo "route is ours" &&
     [ -n "$SUMS" ] && [ "$SUMS" = "$(sums)" ] && echo "build is current" &&
     curl -sf $URL/ | cmp - "$COPY/.cloudflare/output/v1/workers/default/assets/index.html" && echo "page is this build" &&
     [ "$(curl -s -o /dev/null -w '%{http_code}' $URL/api/room/DOCS/ws)" = 426 ] && echo "room Worker answers" &&
     browser open $URL/ > /dev/null && [ "$(browser --raw eval '() => location.origin + " " + document.title')" = "\"$URL Dash Rush — Arcade City Racing\"" ] && echo "browser shows it"
 }
-doctor() { CHECKED=; checks > "$EVIDENCE/doctor.txt" 2>&1 && CHECKED=1; cat "$EVIDENCE/doctor.txt"; [ -n "$CHECKED" ] || { echo "STOP: Doctor failed"; return 1; }; }
+doctor() { CHECKED=; snapshot_run || return 1; checks > "$EVIDENCE/doctor.txt" 2>&1 && CHECKED=1; cat "$EVIDENCE/doctor.txt"; [ -n "$CHECKED" ] || { echo "STOP: Doctor failed"; return 1; }; }
 doctor
 hud
 ```
@@ -87,14 +180,23 @@ Everything goes in `$EVIDENCE`, outside the repository. Open every screenshot: a
 ## Clean up
 
 ```sh
-[ -n "$APP" ] && { browser close; strays; [ -s "$PORTLESS_STATE_DIR/proxy.pid" ] && portless proxy stop; }
-alive | xargs kill 2> /dev/null; for i in 1 2 3 4 5 6 7 8 9 10; do [ -z "$(alive)" ] && break; sleep 0.5; done
-alive | xargs kill -9 2> /dev/null; sleep 0.2; [ -z "$(alive)" ] && echo "all processes stopped"
-[ -f "${RUN:?}/.verify-run" ] && rm -rf "$RUN"
-ls "$EVIDENCE"; echo "evidence: $EVIDENCE"; git status --short
+cleanup() {
+  local live i
+  snapshot_run || return 1
+  [ ! -L "$RUN/portless" ] && [ ! -L "$RUN/portless/proxy.pid" ] || return 1
+  if [ -e "$RUN/portless/proxy.pid" ]; then [ -n "$PROXY" ] && [ "$(cat "$RUN/portless/proxy.pid")" = "$PROXY" ] || return 1; fi
+  if [ -n "$OPENED" ]; then [ "$OPENED" = "$RUN" ] && browser close || return 1; OPENED=; SEAL=$(identity); fi
+  for i in {1..10}; do
+    live=$(inspect_run stop) || return 1
+    [ "$live" = complete ] && break
+    sleep 0.5
+  done
+  [ "$live" = complete ] && valid_run && rm -rf "${RUN:?}" && [ -d "$EVIDENCE" ] && echo "all processes stopped; evidence kept: $EVIDENCE" && git status --short
+}
+cleanup
 ```
 
-Expect `Proxy stopped.` and `all processes stopped`. This also works after a crash: it stops the processes in `$RUN/procs` and any other that runs from `$RUN`. Keep `$EVIDENCE`. The checkout must show only your own changes.
+Use the same shell. Launch saves child PIDs and start times. Cleanup checks their working directories and descendants. An unrelated log writer blocks cleanup. If ownership or inspection fails, keep the run and logs for inspection. Never retry with a guessed PID.
 
 ## Report
 

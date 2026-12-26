@@ -15,7 +15,7 @@
 
 ## Second driver
 
-`bot CODE [m/s] [name]` joins a room by invite over the real socket, gets ready and drives straight to its targets. It logs what it scores, how far it went and the server's time. In the background, start `node "$COPY/bot.mjs" $URL` itself: `kill $!` stops only the shell around a function.
+`bot CODE [m/s] [name]` joins a room by invite over the real socket, gets ready and drives straight to its targets. It logs what it scores, how far it went and the server's time. Use `start_bot` for a background driver. It records the child before returning.
 
 ```sh
 cat > "${COPY:?}/bot.mjs" <<'JS'
@@ -47,7 +47,12 @@ setInterval(() => {
   last = now;
 }, 80);
 JS
-bot() { [ -n "$CHECKED" ] && node "$COPY/bot.mjs" $URL "$@"; }
+bot() { [ -n "$CHECKED" ] && node "$COPY/bot.mjs" "$URL" "$@"; }
+start_bot() {
+  valid_run && [ -n "$CHECKED" ] || return 1
+  (cd "$COPY" && exec node bot.mjs "$URL" "$@") & BOT=$!
+  remember "$BOT"
+}
 ```
 
 It uses the app's own city and mode code, so it needs no city map of its own.

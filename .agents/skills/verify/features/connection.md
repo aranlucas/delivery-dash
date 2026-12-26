@@ -27,7 +27,7 @@ Preconditions: the baseline in [README.md](README.md).
 2. Fill a room. Seven bots join Ana, who is not ready, so the race waits. The ninth driver is told `Room is full.` and is closed with 4004.
 
    ```sh
-   host 'Delivery Race'; BOTS=(); for N in 2 3 4 5 6 7 8; do node "$COPY/bot.mjs" $URL $CODE 9999 Bot$N >> "$EVIDENCE/cheats.log" & BOTS+=($!); see "Bot$N" > /dev/null; done
+   host 'Delivery Race'; BOTS=(); for N in 2 3 4 5 6 7 8; do start_bot "$CODE" 9999 "Bot$N" >> "$EVIDENCE/cheats.log" && BOTS+=("$BOT"); see "Bot$N" > /dev/null; done
    bot $CODE 60 Ninth
    ```
 
@@ -40,13 +40,13 @@ Preconditions: the baseline in [README.md](README.md).
 4. Join a race that has started. The late driver is told `Race already in progress. Try again shortly.` and is closed with 4003.
 
    ```sh
-   bot $CODE 60 Late; kill "${BOTS[@]}"
+   bot $CODE 60 Late; for p in "${BOTS[@]}"; do stop_child "$p" || break; done
    ```
 
 5. Stop the server. The page says `CONNECTION LOST`. Start it again and rejoin. This server keeps no rooms, so Ana lands in the lobby under the same code.
 
    ```sh
-   kill $APP; wait $APP; see 'CONNECTION LOST'
+   stop_child "$APP" && wait "$APP"; see 'CONNECTION LOST'
    start; tap 'REJOIN RACE'; see 'COPY INVITE LINK'; echo "was $CODE"
    ```
 
