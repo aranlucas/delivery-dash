@@ -1,9 +1,11 @@
-# Delivery Dash
+# Dash Rush
 
 [![CI](https://github.com/aranlucas/delivery-dash/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/aranlucas/delivery-dash/actions/workflows/ci.yml)
 [![MIT License](https://img.shields.io/github/license/aranlucas/delivery-dash)](license)
 
-A browser-based multiplayer 3D racing game for up to eight friends: delivery races, Rush Hour, Checkpoint Sprint, or a free drive around the coastal city.
+[Play Dash Rush](https://delivery.lucasarango.space/)
+
+Race up to eight players through a coastal city. Deliver packages, try Rush Hour or Checkpoint Sprint, or explore in free drive. The game runs in the browser.
 
 ![Illustrated cover art showing a coastal delivery race](docs/images/delivery-dash-cover.png)
 
