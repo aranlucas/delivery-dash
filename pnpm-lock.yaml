@@ -216,6 +216,9 @@ importers:
       three:
         specifier: ^0.188.0
         version: 0.188.0
+      three-gtao:
+        specifier: npm:three@0.187.0
+        version: three@0.187.0
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -2314,6 +2317,9 @@ packages:
     peerDependencies:
       three: '>=0.128.0'
 
+  three@0.187.0:
+    resolution: {integrity: sha512-Qiu7R+Cmh8CstZsY1uJOSWnVlfo7ZtNLV7mF8Jltk3LB3AtDu9cRZlcnRKkAk8Y4z6KKw35z7Y7Urd7jWY8etA==}
+
   three@0.188.0:
     resolution: {integrity: sha512-GaivmqgAanchd5Jcw3qV2BY6HwWjkJsYDIuG7MHFNAiVFqrJJjgUtZR+wfCNNIfoWb7pFGcI5nywzfeyvCamYg==}
 
@@ -4058,6 +4064,8 @@ snapshots:
       fflate: 0.6.11
       potpack: 1.0.2
       three: 0.188.0
+
+  three@0.187.0: {}
 
   three@0.188.0: {}
 
