@@ -1,5 +1,5 @@
 import { Text, useGLTF } from "@react-three/drei";
-import { Suspense, useMemo } from "react";
+import { Suspense } from "react";
 import * as THREE from "three";
 import { CITY_ZONES, MEGA_RAMP, type CityZone } from "../../shared/city";
 
@@ -13,23 +13,13 @@ interface LandmarkProps {
   name: string;
 }
 
+const ORIGIN: StaticInstance[] = [{ position: [0, 0, 0] }];
+
 /** Blender objects are merged by material at export; each landmark is only a few draw calls. */
 function Landmark({ name }: LandmarkProps) {
   const { scene } = useGLTF(assetUrl(name));
 
-  const instance = useMemo(() => {
-    const clone = scene.clone(true);
-    clone.traverse((object) => {
-      if (object instanceof THREE.Mesh) {
-        object.castShadow = true;
-        object.receiveShadow = true;
-      }
-    });
-
-    return clone;
-  }, [scene]);
-
-  return <primitive object={instance} dispose={null} />;
+  return <GltfInstances scene={scene} items={ORIGIN} shadows />;
 }
 
 const LANE_DASHES: StaticInstance[] = Array.from({ length: 16 }, (_, i) => {

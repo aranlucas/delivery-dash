@@ -3,11 +3,10 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { City } from "../../shared/city";
 import { BOOST_PAD_LENGTH, BOOST_PAD_WIDTH } from "../../shared/boost-pads";
+import { placeOffset, type Vec3 } from "./place-offset";
 import { StaticInstances, type StaticInstance } from "./static-instances";
 import { drivingTelemetry } from "./driving-state";
 import { makeBoostPadTexture } from "./textures";
-
-type Vec3 = [number, number, number];
 
 interface BoostPadsProps {
   city: City;
@@ -35,11 +34,7 @@ export function BoostPads({ city }: BoostPadsProps) {
 
     for (const pad of city.boostPads) {
       const at = (across: number, up: number, along: number, scale: Vec3): StaticInstance => ({
-        position: [
-          pad.x + across * Math.cos(pad.yaw) + along * Math.sin(pad.yaw),
-          pad.y + up,
-          pad.z - across * Math.sin(pad.yaw) + along * Math.cos(pad.yaw),
-        ],
+        position: placeOffset([pad.x, pad.z], pad.yaw, across, pad.y + up, along),
         rotation: [0, pad.yaw, 0],
         scale,
       });

@@ -7,8 +7,5 @@ export default defineConfig({
     include: ["test/**/*.test.ts"],
     // Live-worker scenarios use the opt-in Vitest integration configuration.
     exclude: ["test/integration/**"],
-    environment: "node",
-    isolate: true,
-    sequence: { concurrent: false },
   },
 });

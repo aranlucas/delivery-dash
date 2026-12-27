@@ -18,7 +18,4 @@ export class Socket {
     this.onSend(message);
   }
   close() {}
-  webSocket() {
-    return this;
-  }
 }

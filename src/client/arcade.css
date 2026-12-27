@@ -290,9 +290,8 @@ button {
   transform: translateY(-2px);
 }
 .arcade-button:focus-visible {
-  outline: 4px solid white;
+  outline: 4px solid var(--ink);
   outline-offset: -7px;
-  outline-color: var(--ink);
 }
 .arcade-button:disabled {
   cursor: not-allowed;
@@ -735,7 +734,6 @@ button.invite-link {
   min-width: 166px;
   padding: 3px 18px 8px;
   color: var(--yellow);
-  background: transparent;
   paint-order: stroke fill;
   -webkit-text-stroke: 8px var(--ink);
   font-family: Bangers, sans-serif;
@@ -1151,9 +1149,6 @@ button.invite-link {
   transform: translateX(-50%) skewX(-5deg) scale(1);
   opacity: 1;
 }
-.rush-meter.rush-tier-1 {
-  --rush-accent: var(--cyan);
-}
 .rush-meter.rush-tier-2 {
   --rush-accent: var(--yellow);
 }
@@ -1346,7 +1341,6 @@ button.invite-link {
   opacity: 0;
   border: 3px solid #b8f3ff;
   background: var(--ink-soft);
-  pointer-events: none;
   transition:
     opacity 120ms ease,
     transform 140ms ease;
@@ -1645,7 +1639,6 @@ button.invite-link {
     position: fixed;
     top: 18px;
     left: 3vw;
-    display: flex;
     flex-direction: column-reverse;
     align-items: center;
     border: none;
@@ -2008,7 +2001,6 @@ button.invite-link {
   transform: translate(-50%, -50%);
   width: min(91vw, 83vh, 760px);
   height: min(91vw, 83vh, 760px);
-  clip-path: none;
   border: 4px solid var(--yellow);
   box-shadow: 0 10px 40px #000b;
 }

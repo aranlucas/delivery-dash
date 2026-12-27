@@ -103,10 +103,6 @@ export function getObjective(
     return getCheckpoints(city)[player.checkpointIndex];
   }
 
-  if (orders.length === 0) {
-    return undefined;
-  }
-
   const order = orders[mode === "rush" ? player.orderIndex % orders.length : player.orderIndex];
 
   if (!order) {

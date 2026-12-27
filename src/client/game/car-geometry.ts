@@ -83,6 +83,22 @@ const SPORTS_SPEC: CarSpec = {
 
 export type CarKind = "taxi" | "sedan" | "van" | "hatch" | "sports";
 
+/** Silhouettes dealt to rival cars; the taxi is reserved for the player. */
+const RIVAL_KINDS: CarKind[] = ["sedan", "hatch", "sports", "van"];
+
+export const rivalKindFor = (id: string) => {
+  let hash = 0;
+
+  for (let index = 0; index < id.length; index++) {
+    // Rival IDs are hashed by UTF-16 code unit. Math.imul wraps to 32 bits so the low bits stay
+    // well distributed; an unwrapped double product is always a multiple of four.
+    // oxlint-disable-next-line unicorn/prefer-code-point
+    hash = (Math.imul(hash, 31) + id.charCodeAt(index)) >>> 0;
+  }
+
+  return RIVAL_KINDS[hash % RIVAL_KINDS.length];
+};
+
 export const CAR_SPECS: Record<CarKind, CarSpec> = {
   taxi: TAXI_SPEC,
   sedan: SEDAN_SPEC,

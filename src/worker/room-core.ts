@@ -215,9 +215,6 @@ export class RaceRoomCore {
 
     return decoded.success ? decoded.data.playerId : undefined;
   }
-  private sockets(): RoomSocket[] {
-    return this.ctx.getWebSockets();
-  }
   private send(socket: RoomSocket, message: ServerMessage) {
     try {
       socket.send(JSON.stringify(message));
@@ -226,7 +223,7 @@ export class RaceRoomCore {
     }
   }
   private broadcast(message: ServerMessage, exceptId?: string) {
-    for (const socket of this.sockets()) {
+    for (const socket of this.ctx.getWebSockets()) {
       const id = this.playerId(socket);
 
       if (id && id !== exceptId) {
@@ -256,6 +253,7 @@ export class RaceRoomCore {
       t: "phase",
       phase: s.phase,
       mode: s.mode,
+      serverTime: Date.now(),
       countdownEndsAt: s.countdownEndsAt,
       raceStartedAt: s.raceStartedAt,
       raceEndsAt: s.raceEndsAt,
@@ -282,18 +280,16 @@ export class RaceRoomCore {
       mode: state.mode,
       phase: state.phase,
       players: this.roster(),
+      serverTime: Date.now(),
       countdownEndsAt: state.countdownEndsAt,
       raceStartedAt: state.raceStartedAt,
       raceEndsAt: state.raceEndsAt,
     });
   }
 
-  fetch(request: Request): Response {
-    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
-      return new Response("Expected WebSocket", { status: 426 });
-    }
-
-    if (this.sockets().length >= MAX_PLAYERS * 2) {
+  fetch(): Response {
+    // The Worker entry has already rejected requests without a WebSocket upgrade.
+    if (this.ctx.getWebSockets().length >= MAX_PLAYERS * 2) {
       return new Response("Room busy", { status: 429 });
     }
 
@@ -426,7 +422,7 @@ export class RaceRoomCore {
     if (state) {
       state = { ...state, players: { ...state.players } };
       // Prune players whose sockets are gone (dev reload, crashed connections) so rooms don't fill with ghosts.
-      const alive = new Set(this.sockets().map((s) => this.playerId(s)));
+      const alive = new Set(this.ctx.getWebSockets().map((s) => this.playerId(s)));
 
       for (const id of Object.keys(state.players)) {
         if (!alive.has(id)) {
@@ -442,23 +438,9 @@ export class RaceRoomCore {
       return;
     }
 
-    if (state && !Object.keys(state.players).length && state.phase !== "lobby") {
-      const next: RoomState = {
-        ...state,
-        phase: "lobby",
-        countdownEndsAt: undefined,
-        raceStartedAt: undefined,
-        raceEndsAt: undefined,
-        rematchAt: undefined,
-        standings: undefined,
-      };
-
-      await this.transition(next);
-      state = next;
-    }
-
     const newMode = requestedMode ?? DEFAULT_MODE;
-    state ??= {
+
+    const freshState = (): RoomState => ({
       seed:
         newMode === "checkpoint"
           ? dailyCourseSeed(Date.now())
@@ -466,7 +448,21 @@ export class RaceRoomCore {
       mode: newMode,
       phase: "lobby",
       players: {},
-    };
+    });
+
+    // Nobody is left in an abandoned room, so the joiner's mode and map replace the old ones.
+    if (state && !Object.keys(state.players).length) {
+      const fresh = freshState();
+
+      if (state.phase !== "lobby") {
+        // Commit the lobby together with clearing the old phase alarm.
+        await this.transition(fresh);
+      }
+
+      state = fresh;
+    }
+
+    state ??= freshState();
     const lateFreeJoin = state.phase === "racing" && state.mode === "free";
 
     if (state.phase !== "lobby" && !lateFreeJoin) {
@@ -531,14 +527,7 @@ export class RaceRoomCore {
   private async position(socket: RoomSocket, id: string, update: PositionMessage) {
     const state = this.requireState();
 
-    if (
-      state.phase === "finished" ||
-      !Number.isFinite(update.x) ||
-      !Number.isFinite(update.y) ||
-      !Number.isFinite(update.z) ||
-      !Number.isFinite(update.yaw) ||
-      !Number.isFinite(update.speed)
-    ) {
+    if (state.phase === "finished") {
       return;
     }
 
@@ -549,18 +538,7 @@ export class RaceRoomCore {
       return;
     }
 
-    this.broadcast(
-      {
-        t: "pos",
-        id,
-        x: update.x,
-        y: update.y,
-        z: update.z,
-        yaw: update.yaw,
-        speed: update.speed,
-      },
-      id,
-    );
+    this.broadcast({ ...update, id }, id);
 
     if (state.phase !== "racing") {
       return;

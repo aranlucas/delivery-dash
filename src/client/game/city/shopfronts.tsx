@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { queryRange } from "../../../shared/collision";
 import type { City as CityData } from "../../../shared/city";
 import { FACADE_STYLES, storeys, makeMarquee, makeDisplayWindow, makeAwning } from "../textures";
-import { useInstances, type Instance } from "./instances";
+import type { Instance } from "./instances";
+import { InstanceBatch } from "./instance-batch";
 
 const signs = [
   ["SURF NOODLE", "#e12d28"],
@@ -29,20 +30,16 @@ interface SignProps {
 function Marquee({ sign, items, awnings }: SignProps) {
   const stripes = useMemo(() => makeAwning(sign[1]), [sign]);
   useEffect(() => () => stripes.dispose(), [stripes]);
-  const shade = useRef<THREE.InstancedMesh>(null);
-  useInstances(shade, awnings, 205);
   const map = useMemo(() => makeMarquee(sign[0], sign[1]), [sign]);
   useEffect(() => () => map.dispose(), [map]);
-  const ref = useRef<THREE.InstancedMesh>(null);
-  useInstances(ref, items, 165);
 
   return (
     <>
-      <instancedMesh ref={shade} args={[undefined, undefined, awnings.length]} castShadow>
+      <InstanceBatch items={awnings} drawDistance={205} castShadow>
         <boxGeometry />
         <meshStandardMaterial roughness={0.8} map={stripes} />
-      </instancedMesh>
-      <instancedMesh ref={ref} args={[undefined, undefined, items.length]}>
+      </InstanceBatch>
+      <InstanceBatch items={items} drawDistance={165}>
         <planeGeometry />
         <meshStandardMaterial
           map={map}
@@ -50,7 +47,7 @@ function Marquee({ sign, items, awnings }: SignProps) {
           emissive="#ffffff"
           emissiveIntensity={0.35}
         />
-      </instancedMesh>
+      </InstanceBatch>
     </>
   );
 }
@@ -239,43 +236,28 @@ export function Shopfronts({ city }: BuildingsProps) {
   );
   const blade = useMemo(() => new THREE.OctahedronGeometry(1).translate(0, 1, 0), []);
   useEffect(() => () => blade.dispose(), [blade]);
-  const planter = useRef<THREE.InstancedMesh>(null);
-  const plant = useRef<THREE.InstancedMesh>(null);
-  useInstances(planter, pots, 115);
-  useInstances(plant, leaves, 115);
-  const ledge = useRef<THREE.InstancedMesh>(null);
-  useInstances(ledge, bands);
-  const frame = useRef<THREE.InstancedMesh>(null);
-  const glass = useRef<THREE.InstancedMesh>(null);
-  useInstances(frame, frames, 144);
-  useInstances(glass, glazing, 240);
 
   return (
     <>
-      <instancedMesh ref={planter} args={[undefined, undefined, pots.length]} castShadow>
+      <InstanceBatch items={pots} drawDistance={115} castShadow>
         <cylinderGeometry args={[0.436, 0.304, 0.65, 9]} />
         <meshStandardMaterial color="#c35d28" />
-      </instancedMesh>
-      <instancedMesh ref={plant} args={[blade, undefined, leaves.length]}>
+      </InstanceBatch>
+      <InstanceBatch items={leaves} geometry={blade} drawDistance={115}>
         <meshStandardMaterial roughness={0.88} />
-      </instancedMesh>
+      </InstanceBatch>
       {signs.map((sign, index) => (
         <Marquee key={sign[0]} sign={sign} items={boards[index]} awnings={canopies[index]} />
       ))}
-      <instancedMesh
-        ref={ledge}
-        args={[undefined, undefined, bands.length]}
-        receiveShadow
-        castShadow
-      >
+      <InstanceBatch items={bands} receiveShadow castShadow>
         <boxGeometry />
         <meshStandardMaterial roughness={0.72} />
-      </instancedMesh>
-      <instancedMesh ref={frame} args={[undefined, undefined, frames.length]} receiveShadow>
+      </InstanceBatch>
+      <InstanceBatch items={frames} drawDistance={144} receiveShadow>
         <boxGeometry />
         <meshStandardMaterial roughness={0.69} />
-      </instancedMesh>
-      <instancedMesh ref={glass} args={[undefined, undefined, glazing.length]} receiveShadow>
+      </InstanceBatch>
+      <InstanceBatch items={glazing} drawDistance={240} receiveShadow>
         <boxGeometry />
         <meshStandardMaterial
           map={display}
@@ -285,7 +267,7 @@ export function Shopfronts({ city }: BuildingsProps) {
           metalness={0.2}
           roughness={0.24}
         />
-      </instancedMesh>
+      </InstanceBatch>
     </>
   );
 }

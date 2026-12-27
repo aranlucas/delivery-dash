@@ -4,7 +4,9 @@ import { Suspense } from "react";
 import { CITY_ZONES } from "../../shared/city";
 import { GltfInstances, StaticInstances, type StaticInstance } from "./static-instances";
 
-type WorldModel = "market" | "harbor" | "plaza";
+const WORLD_MODELS = ["market", "harbor", "plaza"] as const;
+
+type WorldModel = (typeof WORLD_MODELS)[number];
 
 const assetUrl = (name: WorldModel) => `/models/world/${name}.glb?v=world-5`;
 
@@ -76,7 +78,7 @@ interface ModelBatchProps {
 function ModelBatch({ name, items }: ModelBatchProps) {
   const { scene } = useGLTF(assetUrl(name));
 
-  return <GltfInstances scene={scene} items={items} shadows batchKey={name} />;
+  return <GltfInstances scene={scene} items={items} shadows />;
 }
 
 function harborZone() {
@@ -126,23 +128,17 @@ function HarborGangway() {
 }
 
 /** Large, authored silhouettes for the festival, harbor, and public-plaza edges. */
-function isWorldModel(name: string): name is WorldModel {
-  return Object.hasOwn(WORLD_PLACEMENTS, name);
-}
-
 export function WorldDetails() {
   return (
     <Suspense fallback={null}>
       <HarborGangway />
-      {Object.keys(WORLD_PLACEMENTS).flatMap((name) =>
-        isWorldModel(name)
-          ? [<ModelBatch key={name} name={name} items={WORLD_PLACEMENTS[name]} />]
-          : [],
-      )}
+      {WORLD_MODELS.map((name) => (
+        <ModelBatch key={name} name={name} items={WORLD_PLACEMENTS[name]} />
+      ))}
     </Suspense>
   );
 }
 
-for (const name of ["market", "harbor", "plaza"] as const) {
+for (const name of WORLD_MODELS) {
   useGLTF.preload(assetUrl(name));
 }

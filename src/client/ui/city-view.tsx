@@ -31,9 +31,7 @@ export function CityViewOverlay() {
         event.metaKey ||
         event.ctrlKey ||
         event.altKey ||
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        (target instanceof HTMLElement && target.isContentEditable)
+        target instanceof HTMLInputElement
       ) {
         return;
       }

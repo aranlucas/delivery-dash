@@ -1,24 +1,14 @@
 {
-  "extends": "./tsconfig.test-paths.json",
+  "extends": ["./tsconfig.node.json", "./tsconfig.test-paths.json"],
   "compilerOptions": {
-    "composite": true,
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.test.tsbuildinfo",
-    "target": "ES2023",
-    "lib": ["ES2023"],
-    "module": "ESNext",
-    "skipLibCheck": true,
-    "moduleResolution": "bundler",
-    "moduleDetection": "force",
-    "isolatedModules": true,
-    "noEmit": true,
-    "allowImportingTsExtensions": true,
-    "strict": true,
-    "types": ["node"]
+    "lib": ["ES2023"]
   },
   "include": [
     "test/**/*.test.ts",
     "src/shared",
     "src/client/best-runs.ts",
+    "src/client/store.ts",
     "src/client/game/air-tricks.ts",
     "src/client/game/arcade-rewards.ts",
     "src/client/game/driving-state.ts",

@@ -1,35 +1,14 @@
 import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useReducer, useRef, useSyncExternalStore } from "react";
+import { useEffect, useReducer, useRef } from "react";
+import { create } from "zustand";
 import { trafficCars } from "../game/traffic";
 
 /** Written by the render loop and sampled by the DOM overlay at 4Hz. */
 const perfStats = { fps: 0, frameMs: 0, calls: 0, triangles: 0, traffic: 0 };
 
-let overlayVisible = false;
+const usePerfOverlayVisible = create(() => false);
 
-const overlayListeners = new Set<() => void>();
-
-function subscribeOverlay(listener: () => void) {
-  overlayListeners.add(listener);
-
-  return () => overlayListeners.delete(listener);
-}
-
-function getOverlayVisible() {
-  return overlayVisible;
-}
-
-function toggleOverlay() {
-  overlayVisible = !overlayVisible;
-
-  for (const listener of overlayListeners) {
-    listener();
-  }
-}
-
-function usePerfOverlayVisible() {
-  return useSyncExternalStore(subscribeOverlay, getOverlayVisible, getOverlayVisible);
-}
+const toggleOverlay = () => usePerfOverlayVisible.setState((visible) => !visible, true);
 
 function PerfSampler() {
   const gl = useThree((state) => state.gl);

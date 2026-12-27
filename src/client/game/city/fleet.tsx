@@ -53,7 +53,7 @@ function setDrawnCount(mesh: THREE.InstancedMesh, drawn: number) {
 }
 
 /** One instanced vehicle shape: painted bodywork plus glass, trim and lamp passes. */
-function useCarFleet(kind: CarKind, colors: string[]): CarFleet {
+function useCarFleet(kind: CarKind, slotCount: number): CarFleet {
   const asset = useVehicleAsset(kind);
   const parts = useMemo(() => makeFleetGeometry(asset), [asset]);
   useEffect(
@@ -110,7 +110,7 @@ function useCarFleet(kind: CarKind, colors: string[]): CarFleet {
     [fleet],
   );
 
-  const count = Math.max(1, colors.length);
+  const count = Math.max(1, slotCount);
 
   const meshes = useMemo(
     () => (
@@ -201,16 +201,11 @@ export function FleetCars({ city }: FleetCarsProps) {
     return output;
   }, [city]);
 
-  const sedanColors = useMemo(() => groups.sedan.map((slot) => slot.color), [groups]);
-  const vanColors = useMemo(() => groups.van.map((slot) => slot.color), [groups]);
-  const hatchColors = useMemo(() => groups.hatch.map((slot) => slot.color), [groups]);
-  const sportsColors = useMemo(() => groups.sports.map((slot) => slot.color), [groups]);
-  const taxiColors = useMemo(() => groups.taxi.map((slot) => slot.color), [groups]);
-  const sedan = useCarFleet("sedan", sedanColors);
-  const van = useCarFleet("van", vanColors);
-  const hatch = useCarFleet("hatch", hatchColors);
-  const sports = useCarFleet("sports", sportsColors);
-  const taxi = useCarFleet("taxi", taxiColors);
+  const sedan = useCarFleet("sedan", groups.sedan.length);
+  const van = useCarFleet("van", groups.van.length);
+  const hatch = useCarFleet("hatch", groups.hatch.length);
+  const sports = useCarFleet("sports", groups.sports.length);
+  const taxi = useCarFleet("taxi", groups.taxi.length);
 
   const fleets = useMemo(
     () => ({ sedan, van, hatch, sports, taxi }),

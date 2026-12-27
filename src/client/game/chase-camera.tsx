@@ -9,6 +9,7 @@ import {
   rampBarrierHeight,
   rampHeight,
   rampUnderside,
+  toLocalFrame,
 } from "../../shared/ramps";
 import { cameraPose, drivingTelemetry, ownPose } from "./driving-state";
 
@@ -31,11 +32,7 @@ const cameraCandidates: number[] = [];
 
 function obstructed(x: number, y: number, z: number, grid: SpatialGrid, ramps: Ramp[]) {
   for (const ramp of ramps) {
-    const sin = Math.sin(ramp.yaw);
-    const cos = Math.cos(ramp.yaw);
-
-    const along = (x - ramp.x) * sin + (z - ramp.z) * cos;
-    const across = (x - ramp.x) * cos - (z - ramp.z) * sin;
+    const { along, across } = toLocalFrame(x, z, ramp.x, ramp.z, ramp.yaw);
 
     // Give the lens clearance at thin faces and the launch lip, where point samples can miss a wall.
     if (Math.abs(along) > ramp.length / 2 + 0.45 || Math.abs(across) > ramp.width / 2 + 0.45) {

@@ -17,11 +17,6 @@ function Batch({ model, items }: BatchProps) {
   return <GltfInstances scene={scene} items={items} />;
 }
 
-interface ShopInstance {
-  model: DeliveryModel;
-  items: StaticInstance[];
-}
-
 const gates: StaticInstance[] = JUMP_GATES.map(([x, z]) => ({ position: [x, 0, z] }));
 
 const targets: StaticInstance[] = gates.flatMap((gate) =>
@@ -33,7 +28,7 @@ interface DeliveryAssetsProps {
 }
 
 export function DeliveryAssets({ city }: DeliveryAssetsProps) {
-  const shops = useMemo<ShopInstance[]>(
+  const shops = useMemo<BatchProps[]>(
     () =>
       city.restaurants.flatMap((place) => {
         const model = storefrontModel(place.name);

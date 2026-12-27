@@ -9,7 +9,7 @@ export type Instance = {
   scale?: number | [number, number, number];
   rotY?: number;
   rotX?: number;
-  color?: string;
+  color?: string | THREE.Color;
 };
 
 /** Draw distances for street-level props: past these they are a few pixels inside the fog. */

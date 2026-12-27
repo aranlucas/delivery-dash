@@ -6,15 +6,9 @@ import { WORLD_HALF, type City as CityData } from "../../shared/city";
 import { DeliveryAssets } from "./delivery-assets";
 import { LandmarkCity } from "./landmark-city";
 import { makeAsphaltTexture } from "./textures";
-import {
-  Blocks,
-  BoostPads,
-  Buildings,
-  Crosswalks,
-  Expressway,
-  Ramps,
-  RoadMarkings,
-} from "./city/fabric";
+import { Blocks, Buildings, Crosswalks, Expressway, RoadMarkings } from "./city/fabric";
+import { BoostPads } from "./boost-pads";
+import { Ramps } from "./ramp-structures";
 import { FleetCars } from "./city/fleet";
 import { Places } from "./city/places";
 import {
@@ -52,7 +46,7 @@ export function City({ city, seed, software }: CityProps) {
         <meshStandardMaterial map={asphalt} roughness={0.96} />
       </mesh>
       <Blocks city={city} />
-      <RoadMarkings city={city} />
+      <RoadMarkings />
       <Crosswalks />
       <Buildings city={city} />
       <Rooftops city={city} seed={seed} />

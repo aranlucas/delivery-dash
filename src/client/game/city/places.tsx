@@ -1,49 +1,18 @@
 import { Text } from "@react-three/drei";
-import { Suspense, useEffect, useMemo, useRef } from "react";
-import type * as THREE from "three";
+import { Suspense, useEffect, useMemo } from "react";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import {
-  BLOCK_SIZE,
-  GRID_SIZE,
-  PITCH,
-  ROAD_WIDTH,
-  WORLD_HALF,
-  blockCenter,
-  type City as CityData,
-  type Pos2,
-} from "../../../shared/city";
+import { outwardYaw, type City as CityData } from "../../../shared/city";
 import { storefrontModel, storefrontYaw } from "../../../shared/delivery-assets";
 import { makeDisplayWindow } from "../textures";
 import { useStreetPropAssets } from "../model-assets";
+import { placeOffset } from "../place-offset";
 import { StaticInstances, type StaticInstance } from "../static-instances";
-import { useInstances, type Instance } from "./instances";
+import type { Instance } from "./instances";
+import { InstanceBatch } from "./instance-batch";
 
 const awningColors = ["#ff4f2e", "#00aeea", "#25bd69", "#f03363", "#9b62e7", "#ff8a20"];
 
 const houseColors = ["#ffd28f", "#8bd1ea", "#ff9e96", "#9ddd85", "#d7a2ee"];
-
-/** Yaw that turns a place's +z front toward the street corner it sits in. */
-const grid = (v: number) =>
-  blockCenter(
-    Math.max(
-      0,
-      Math.min(GRID_SIZE - 1, Math.round((v + WORLD_HALF - ROAD_WIDTH - BLOCK_SIZE / 2) / PITCH)),
-    ),
-  );
-
-function outwardYaw([x, z]: Pos2) {
-  return Math.atan2(Math.sign(x - grid(x)) || 1, Math.sign(z - grid(z)) || 1);
-}
-
-/** Convert an offset inside a yawed place group to an instance in world space. */
-function placeOffset([px, pz]: Pos2, yaw: number, x: number, y: number, z: number): Vec3 {
-  const cosine = Math.cos(yaw);
-  const sine = Math.sin(yaw);
-
-  return [px + x * cosine + z * sine, y, pz - x * sine + z * cosine];
-}
-
-type Vec3 = [number, number, number];
 
 /** All repeated place geometry is instanced; only restaurant text remains per-place. */
 interface PlacePropsProps {
@@ -280,27 +249,6 @@ function PlaceProps({ city }: PlacePropsProps) {
     [],
   );
 
-  const restaurantMesh = useRef<THREE.InstancedMesh>(null);
-  const houseMesh = useRef<THREE.InstancedMesh>(null);
-  const roofMesh = useRef<THREE.InstancedMesh>(null);
-  const doorMesh = useRef<THREE.InstancedMesh>(null);
-  const windowMesh = useRef<THREE.InstancedMesh>(null);
-  const panelMesh = useRef<THREE.InstancedMesh>(null);
-  const awningMesh = useRef<THREE.InstancedMesh>(null);
-  const boardMesh = useRef<THREE.InstancedMesh>(null);
-  const accentMesh = useRef<THREE.InstancedMesh>(null);
-  useInstances(accentMesh, groups.accents);
-  const trimMesh = useRef<THREE.InstancedMesh>(null);
-  useInstances(trimMesh, groups.trim);
-  useInstances(restaurantMesh, groups.restaurantShells);
-  useInstances(houseMesh, groups.houseShells);
-  useInstances(roofMesh, groups.roofs);
-  useInstances(doorMesh, groups.doors);
-  useInstances(windowMesh, groups.windows);
-  useInstances(panelMesh, groups.signPanels);
-  useInstances(awningMesh, groups.awnings);
-  useInstances(boardMesh, groups.signBoards);
-
   return (
     <>
       {dishes.map((dish) => (
@@ -308,43 +256,39 @@ function PlaceProps({ city }: PlacePropsProps) {
           <meshStandardMaterial vertexColors roughness={0.47} />
         </StaticInstances>
       ))}
-      <instancedMesh
-        ref={accentMesh}
-        args={[undefined, undefined, groups.accents.length]}
-        castShadow
-      >
+      <InstanceBatch items={groups.accents} castShadow>
         <boxGeometry />
         <meshStandardMaterial />
-      </instancedMesh>
-      <instancedMesh ref={trimMesh} args={[undefined, undefined, groups.trim.length]} castShadow>
+      </InstanceBatch>
+      <InstanceBatch items={groups.trim} castShadow>
         <boxGeometry />
         <meshStandardMaterial color="#583e35" />
-      </instancedMesh>
-      <instancedMesh
-        ref={restaurantMesh}
-        args={[geometries.restaurant, undefined, groups.restaurantShells.length]}
+      </InstanceBatch>
+      <InstanceBatch
+        items={groups.restaurantShells}
+        geometry={geometries.restaurant}
         castShadow
         receiveShadow
       >
         <meshStandardMaterial color="#ffd09b" roughness={0.86} />
-      </instancedMesh>
-      <instancedMesh
-        ref={houseMesh}
-        args={[geometries.house, undefined, groups.houseShells.length]}
+      </InstanceBatch>
+      <InstanceBatch
+        items={groups.houseShells}
+        geometry={geometries.house}
         castShadow
         receiveShadow
       >
         <meshStandardMaterial color="white" roughness={0.95} />
-      </instancedMesh>
-      <instancedMesh ref={roofMesh} args={[undefined, undefined, groups.roofs.length]} castShadow>
+      </InstanceBatch>
+      <InstanceBatch items={groups.roofs} castShadow>
         <coneGeometry args={[4.7, 2.1, 4]} />
         <meshStandardMaterial roughness={0.86} flatShading />
-      </instancedMesh>
-      <instancedMesh ref={doorMesh} args={[undefined, undefined, groups.doors.length]}>
+      </InstanceBatch>
+      <InstanceBatch items={groups.doors}>
         <planeGeometry args={[1.1, 1.9]} />
         <meshStandardMaterial color="#4a3527" />
-      </instancedMesh>
-      <instancedMesh ref={windowMesh} args={[undefined, undefined, groups.windows.length]}>
+      </InstanceBatch>
+      <InstanceBatch items={groups.windows}>
         <planeGeometry args={[1.2, 1.1]} />
         <meshStandardMaterial
           map={display}
@@ -352,8 +296,8 @@ function PlaceProps({ city }: PlacePropsProps) {
           emissive="#ffd98c"
           emissiveIntensity={0.3}
         />
-      </instancedMesh>
-      <instancedMesh ref={panelMesh} args={[undefined, undefined, groups.signPanels.length]}>
+      </InstanceBatch>
+      <InstanceBatch items={groups.signPanels}>
         <planeGeometry args={[6.4, 1.9]} />
         <meshStandardMaterial
           map={display}
@@ -361,20 +305,13 @@ function PlaceProps({ city }: PlacePropsProps) {
           emissive="#ffb84c"
           emissiveIntensity={0.38}
         />
-      </instancedMesh>
-      <instancedMesh
-        ref={awningMesh}
-        args={[geometries.awning, undefined, groups.awnings.length]}
-        castShadow
-      >
+      </InstanceBatch>
+      <InstanceBatch items={groups.awnings} geometry={geometries.awning} castShadow>
         <meshStandardMaterial color="white" roughness={0.85} />
-      </instancedMesh>
-      <instancedMesh
-        ref={boardMesh}
-        args={[geometries.signBoard, undefined, groups.signBoards.length]}
-      >
+      </InstanceBatch>
+      <InstanceBatch items={groups.signBoards} geometry={geometries.signBoard}>
         <meshStandardMaterial color="#241f1c" />
-      </instancedMesh>
+      </InstanceBatch>
     </>
   );
 }

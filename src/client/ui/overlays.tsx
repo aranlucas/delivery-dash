@@ -25,7 +25,7 @@ import { MAX_DRIFT_CHARGE } from "../game/arcade-rewards";
 import { MAX_DRAFT, SLINGSHOT_MIN_DRAFT } from "../game/slipstream";
 import { cameraPose, drivingTelemetry, ownPose, requestCarRecovery } from "../game/driving-state";
 import { close, rejoin, send } from "../net";
-import { ownPlayer, remotePositions, useGameStore } from "../store";
+import { ownPlayer, remotePositions, serverNow, useGameStore } from "../store";
 import { ghostPose } from "../game/ghost-path";
 import { CityViewButton } from "./city-view";
 import { SplitFlag, SprintBest, SprintResultPanel } from "./sprint-best";
@@ -109,23 +109,15 @@ export function Lobby({ course }: LobbyProps) {
           </div>
         ))}
       </div>
-      {connected ? (
-        <button
-          type="button"
-          className="arcade-button arcade-button-primary lobby-ready"
-          onClick={() => self && send({ t: "ready", ready: !self.ready })}
-        >
-          {self?.ready ? "CANCEL READY" : mode === "free" ? "READY TO EXPLORE" : "READY TO RACE"}
-        </button>
-      ) : (
-        <button
-          type="button"
-          className="arcade-button arcade-button-primary lobby-ready"
-          onClick={rejoin}
-        >
-          REJOIN RACE
-        </button>
-      )}
+      {/* Disconnected, the Reconnect dialog covers this panel and owns the rejoin action. */}
+      <button
+        type="button"
+        className="arcade-button arcade-button-primary lobby-ready"
+        disabled={!connected}
+        onClick={() => self && send({ t: "ready", ready: !self.ready })}
+      >
+        {self?.ready ? "CANCEL READY" : mode === "free" ? "READY TO EXPLORE" : "READY TO RACE"}
+      </button>
       <p className="lobby-hint">WASD TO DRIVE · E TO HOP · R TO RESET CAR</p>
       {error ? (
         <p className="arcade-error" role="alert">
@@ -512,9 +504,9 @@ export function Countdown() {
   const phase = useGameStore((state) => state.phase);
   const ends = useGameStore((state) => state.countdownEndsAt);
   const started = useGameStore((state) => state.raceStartedAt);
-  const [now, setNow] = useState(Date.now);
+  const [now, setNow] = useState(serverNow);
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 50);
+    const timer = window.setInterval(() => setNow(serverNow()), 50);
 
     return () => window.clearInterval(timer);
   }, []);
@@ -725,7 +717,7 @@ export function HUD({ city, orders = EMPTY_ORDERS, course }: HudProps) {
   const self = useGameStore(ownPlayer);
   const connected = useGameStore((state) => state.connected);
   const mode = useGameStore((state) => state.mode);
-  const [now, setNow] = useState(Date.now);
+  const [now, setNow] = useState(serverNow);
   const cameraMode = useGameStore((state) => state.cameraMode);
 
   useEffect(() => {
@@ -734,7 +726,7 @@ export function HUD({ city, orders = EMPTY_ORDERS, course }: HudProps) {
       return undefined;
     }
 
-    const timer = window.setInterval(() => setNow(Date.now()), 50);
+    const timer = window.setInterval(() => setNow(serverNow()), 50);
 
     return () => window.clearInterval(timer);
   }, [phase, cameraMode]);
@@ -887,12 +879,24 @@ export function HUD({ city, orders = EMPTY_ORDERS, course }: HudProps) {
 }
 
 function Reconnect() {
+  const rejoinButton = useRef<HTMLButtonElement>(null);
+
+  // The lobby's Ready button is disabled while disconnected, so move keyboard focus here.
+  useEffect(() => {
+    rejoinButton.current?.focus();
+  }, []);
+
   return (
     <div className="modal-backdrop">
       <section className="arcade-panel reconnect-panel">
         <h2>CONNECTION LOST</h2>
         <p>Your taxi is waiting at the curb.</p>
-        <button type="button" className="arcade-button arcade-button-primary" onClick={rejoin}>
+        <button
+          ref={rejoinButton}
+          type="button"
+          className="arcade-button arcade-button-primary"
+          onClick={rejoin}
+        >
           REJOIN RACE
         </button>
         <button type="button" className="leave-room" onClick={leaveRoom}>

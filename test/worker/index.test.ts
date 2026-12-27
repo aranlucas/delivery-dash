@@ -28,8 +28,6 @@ interface PhaseObservation {
 }
 
 function required<T>(value: T | null | undefined): T {
-  assert.notEqual(value, undefined);
-
   if (value === undefined || value === null) {
     throw new Error("Expected a populated test fixture field");
   }
@@ -122,7 +120,7 @@ async function setup(t: TestContext, mode: GameMode = "rush") {
 
   const ctx = {
     storage,
-    getWebSockets: () => sockets.map((socket) => socket.webSocket()),
+    getWebSockets: () => sockets,
     acceptWebSocket() {
       throw new Error("The handler tests do not accept new platform sockets");
     },
@@ -131,7 +129,7 @@ async function setup(t: TestContext, mode: GameMode = "rush") {
   let room = new RaceRoomCore(ctx);
 
   const send = (index: number, message: ClientMessage) =>
-    room.webSocketMessage(sockets[index].webSocket(), JSON.stringify(message));
+    room.webSocketMessage(sockets[index], JSON.stringify(message));
 
   const clear = () => {
     for (const socket of sockets) {
@@ -210,21 +208,6 @@ async function setup(t: TestContext, mode: GameMode = "rush") {
     },
   };
 }
-
-test("non-WebSocket requests preserve the upgrade error response", async () => {
-  const room = new RaceRoomCore({
-    storage: new Storage(),
-    getWebSockets: () => [],
-    acceptWebSocket() {
-      throw new Error("HTTP requests must not accept a socket");
-    },
-  });
-
-  const response = room.fetch(new Request("https://room.example/"));
-
-  assert.equal(response.status, 426);
-  assert.equal(await response.text(), "Expected WebSocket");
-});
 
 function phases(socket: Socket) {
   return socket.messages.filter((message) => message.t === "phase").map((message) => message.phase);
@@ -539,6 +522,44 @@ test("replacing a ghost room commits its lobby reset with alarm cancellation", a
   assert.equal(Object.keys(game.storage.room().players).length, 1);
 });
 
+test("welcome messages carry the server clock for client offset correction", async (t) => {
+  const game = await setup(t);
+  game.sockets.push(new Socket());
+  await game.send(2, { t: "join", name: "Third" });
+  const welcome = game.sockets[2].messages[0];
+  assert.equal(welcome.t === "welcome" && welcome.serverTime, Date.now());
+});
+
+test("phase messages carry the server clock for client offset correction", async (t) => {
+  const game = await setup(t);
+  await game.send(0, { t: "ready", ready: true });
+  await game.send(1, { t: "ready", ready: true });
+  const phase = game.sockets[0].messages.find((message) => message.t === "phase");
+  assert.equal(phase?.t === "phase" && phase.serverTime, Date.now());
+});
+
+for (const phase of ["racing", "lobby"]) {
+  test(`opening an abandoned ${phase} room uses the mode the joiner chose`, async (t) => {
+    const game = await setup(t, "rush");
+
+    if (phase === "racing") {
+      await game.start();
+    }
+
+    const old = game.storage.room();
+    game.sockets.splice(0, game.sockets.length, new Socket());
+    await game.send(0, { t: "join", name: "New driver", mode: "checkpoint" });
+    const room = game.storage.room();
+    assert.equal(room.mode, "checkpoint");
+    assert.equal(room.phase, "lobby");
+    assert.equal(room.seed, dailyCourseSeed(Date.now()));
+    assert.deepEqual(Object.keys(room.players), [required(game.sockets[0].attachment).playerId]);
+    assert.notEqual(room.mode, old.mode);
+    const welcome = game.sockets[0].messages[0];
+    assert.equal(welcome.t === "welcome" && welcome.mode, "checkpoint");
+  });
+}
+
 for (const ready of ["false", undefined]) {
   test(`invalid readiness ${JSON.stringify(ready)} cannot start a race`, async (t) => {
     const game = await setup(t);
@@ -696,8 +717,5 @@ test("upgrade capacity includes sockets without a player", () => {
     },
   });
 
-  assert.equal(
-    room.fetch(new Request("https://room.example/", { headers: { Upgrade: "websocket" } })).status,
-    429,
-  );
+  assert.equal(room.fetch().status, 429);
 });

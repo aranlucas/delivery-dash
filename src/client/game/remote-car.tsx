@@ -4,23 +4,9 @@ import { useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { Pos2 } from "../../shared/city";
 import { CarVisual } from "./car-visual";
-import type { CarKind } from "./car-geometry";
+import { rivalKindFor } from "./car-geometry";
 import type { CarLod } from "./car-model";
 import { remotePositions } from "../store";
-
-const RIVAL_KINDS: CarKind[] = ["sedan", "hatch", "sports", "van"];
-
-const kindFor = (id: string) => {
-  let hash = 0;
-
-  for (let index = 0; index < id.length; index++) {
-    // Rival IDs are hashed by UTF-16 code unit; changing this would change existing car assignments.
-    // oxlint-disable-next-line unicorn/prefer-code-point
-    hash = Math.trunc(hash * 31 + id.charCodeAt(index));
-  }
-
-  return RIVAL_KINDS[Math.abs(hash) % RIVAL_KINDS.length];
-};
 
 const lodFor = (distanceSquared: number): CarLod =>
   distanceSquared < 60 * 60 ? "full" : distanceSquared < 120 * 120 ? "merged" : "distant";
@@ -40,7 +26,7 @@ export function RemoteCar({ id, color, name, carrying, spawn }: RemoteCarProps) 
   const yaw = useRef(0);
   const currentLod = useRef<CarLod>("full");
   const [lod, setLod] = useState<CarLod>("full");
-  const kind = useMemo(() => kindFor(id), [id]);
+  const kind = useMemo(() => rivalKindFor(id), [id]);
   useFrame(({ camera }, dt) => {
     const target = remotePositions.get(id);
     const node = root.current;
