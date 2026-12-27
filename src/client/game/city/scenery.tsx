@@ -20,6 +20,7 @@ import { CROSSING_CENTER, CROSSING_WIDTH, WALK_HEIGHT, sidewalkHeight } from "./
 import { makeFestivalBanner, makeStreetSigns } from "../textures";
 import { useStreetPropAssets } from "../model-assets";
 import { PROP_DRAW_DISTANCE, TREE_DRAW_DISTANCE, useInstances, type Instance } from "./instances";
+import { InstanceBatch } from "./instance-batch";
 
 interface PalmTreesProps {
   city: CityData;
@@ -92,30 +93,26 @@ export function PalmTrees({ city, seed }: PalmTreesProps) {
     return { trunks, fronds };
   }, [city, seed]);
 
-  const trunkMesh = useRef<THREE.InstancedMesh>(null);
-  const frondMesh = useRef<THREE.InstancedMesh>(null);
-
-  useInstances(trunkMesh, trunkInstances, TREE_DRAW_DISTANCE);
-  useInstances(frondMesh, frondInstances, TREE_DRAW_DISTANCE);
-
   return (
     <>
-      <instancedMesh
-        ref={trunkMesh}
-        args={[palmTrunk, undefined, trunkInstances.length]}
+      <InstanceBatch
+        items={trunkInstances}
+        geometry={palmTrunk}
+        drawDistance={TREE_DRAW_DISTANCE}
         castShadow
         receiveShadow
       >
         <meshStandardMaterial vertexColors color="#8e542d" roughness={0.96} />
-      </instancedMesh>
-      <instancedMesh
-        ref={frondMesh}
-        args={[palmFrond, undefined, frondInstances.length]}
+      </InstanceBatch>
+      <InstanceBatch
+        items={frondInstances}
+        geometry={palmFrond}
+        drawDistance={TREE_DRAW_DISTANCE}
         castShadow
         receiveShadow
       >
         <meshStandardMaterial vertexColors roughness={0.88} flatShading side={THREE.DoubleSide} />
-      </instancedMesh>
+      </InstanceBatch>
     </>
   );
 }
@@ -170,30 +167,26 @@ export function Greenery({ city, seed }: GreeneryProps) {
     return { trunks, canopies };
   }, [city, seed]);
 
-  const trunkMesh = useRef<THREE.InstancedMesh>(null);
-  const canopyMesh = useRef<THREE.InstancedMesh>(null);
-
-  useInstances(trunkMesh, trunkInstances, TREE_DRAW_DISTANCE);
-  useInstances(canopyMesh, canopyInstances, TREE_DRAW_DISTANCE);
-
   return (
     <>
-      <instancedMesh
-        ref={trunkMesh}
-        args={[treeWood, undefined, trunkInstances.length]}
+      <InstanceBatch
+        items={trunkInstances}
+        geometry={treeWood}
+        drawDistance={TREE_DRAW_DISTANCE}
         castShadow
         receiveShadow
       >
         <meshStandardMaterial color="#5d4630" roughness={1} />
-      </instancedMesh>
-      <instancedMesh
-        ref={canopyMesh}
-        args={[treeLeaves, undefined, canopyInstances.length]}
+      </InstanceBatch>
+      <InstanceBatch
+        items={canopyInstances}
+        geometry={treeLeaves}
+        drawDistance={TREE_DRAW_DISTANCE}
         castShadow
         receiveShadow
       >
         <meshStandardMaterial vertexColors roughness={0.9} />
-      </instancedMesh>
+      </InstanceBatch>
     </>
   );
 }
@@ -207,16 +200,10 @@ export function StreetLights({ city }: StreetLightsProps) {
 
   const banner = useMemo(() => makeFestivalBanner(), []);
   useEffect(() => () => banner.dispose(), [banner]);
-  const banners = useRef<THREE.InstancedMesh>(null);
 
-  const {
-    poles: poleInstances,
-    heads: headInstances,
-    flags: bannerInstances,
-  } = useMemo(() => {
+  const { poles: poleInstances, flags: bannerInstances } = useMemo(() => {
     const flags: Instance[] = [];
     const poles: Instance[] = [];
-    const heads: Instance[] = [];
 
     const put = (x: number, z: number, yaw: number) => {
       if (zoneAt(x, z, 2) || nearExpressway(city, x, z, 1)) {
@@ -228,7 +215,6 @@ export function StreetLights({ city }: StreetLightsProps) {
         rotY: yaw - Math.PI / 2,
       });
       poles.push({ pos: [x, 0, z], rotY: yaw });
-      heads.push({ pos: [x, 0, z], rotY: yaw });
     };
 
     for (let i = 0; i < GRID_SIZE; i++) {
@@ -242,19 +228,12 @@ export function StreetLights({ city }: StreetLightsProps) {
       }
     }
 
-    return { poles, heads, flags };
+    return { poles, flags };
   }, [city]);
-
-  const poleMesh = useRef<THREE.InstancedMesh>(null);
-  const headMesh = useRef<THREE.InstancedMesh>(null);
-
-  useInstances(banners, bannerInstances, 235);
-  useInstances(poleMesh, poleInstances, PROP_DRAW_DISTANCE);
-  useInstances(headMesh, headInstances, PROP_DRAW_DISTANCE);
 
   return (
     <>
-      <instancedMesh ref={banners} args={[undefined, undefined, bannerInstances.length]}>
+      <InstanceBatch items={bannerInstances} drawDistance={235}>
         <planeGeometry args={[1.08, 2.3]} />
         <meshStandardMaterial
           map={banner}
@@ -263,18 +242,23 @@ export function StreetLights({ city }: StreetLightsProps) {
           emissive="#fff0cf"
           emissiveIntensity={0.34}
         />
-      </instancedMesh>
-      <instancedMesh
-        ref={poleMesh}
-        args={[poleGeometry, undefined, poleInstances.length]}
+      </InstanceBatch>
+      <InstanceBatch
+        items={poleInstances}
+        geometry={poleGeometry}
+        drawDistance={PROP_DRAW_DISTANCE}
         castShadow
         receiveShadow
       >
         <meshStandardMaterial color="#3a3f46" metalness={0.6} roughness={0.5} />
-      </instancedMesh>
-      <instancedMesh ref={headMesh} args={[lensGeometry, undefined, headInstances.length]}>
+      </InstanceBatch>
+      <InstanceBatch
+        items={poleInstances}
+        geometry={lensGeometry}
+        drawDistance={PROP_DRAW_DISTANCE}
+      >
         <meshStandardMaterial color="#ffe9bd" emissive="#ffdf9e" emissiveIntensity={2.4} />
-      </instancedMesh>
+      </InstanceBatch>
     </>
   );
 }
@@ -417,41 +401,29 @@ export function TrafficSignals() {
     return { poles, heads, green, red, dark };
   }, []);
 
-  const poleMesh = useRef<THREE.InstancedMesh>(null);
-  const headMesh = useRef<THREE.InstancedMesh>(null);
-  const greenMesh = useRef<THREE.InstancedMesh>(null);
-  const redMesh = useRef<THREE.InstancedMesh>(null);
-  const darkMesh = useRef<THREE.InstancedMesh>(null);
-
-  useInstances(poleMesh, poleInstances, PROP_DRAW_DISTANCE);
-  useInstances(headMesh, headInstances, PROP_DRAW_DISTANCE);
-  useInstances(greenMesh, greenInstances, PROP_DRAW_DISTANCE);
-  useInstances(redMesh, redInstances, PROP_DRAW_DISTANCE);
-  useInstances(darkMesh, darkInstances, PROP_DRAW_DISTANCE);
-
   return (
     <>
       <StreetSigns />
-      <instancedMesh ref={poleMesh} args={[undefined, undefined, poleInstances.length]}>
+      <InstanceBatch items={poleInstances} drawDistance={PROP_DRAW_DISTANCE}>
         <boxGeometry />
         <meshStandardMaterial color="#2c3138" metalness={0.5} roughness={0.6} />
-      </instancedMesh>
-      <instancedMesh ref={headMesh} args={[undefined, undefined, headInstances.length]}>
+      </InstanceBatch>
+      <InstanceBatch items={headInstances} drawDistance={PROP_DRAW_DISTANCE}>
         <boxGeometry />
         <meshStandardMaterial color="#15191d" roughness={0.8} />
-      </instancedMesh>
-      <instancedMesh ref={greenMesh} args={[undefined, undefined, greenInstances.length]}>
+      </InstanceBatch>
+      <InstanceBatch items={greenInstances} drawDistance={PROP_DRAW_DISTANCE}>
         <sphereGeometry args={[1, 8, 6]} />
         <meshStandardMaterial color="#8bffb0" emissive="#25e06a" emissiveIntensity={2.6} />
-      </instancedMesh>
-      <instancedMesh ref={redMesh} args={[undefined, undefined, redInstances.length]}>
+      </InstanceBatch>
+      <InstanceBatch items={redInstances} drawDistance={PROP_DRAW_DISTANCE}>
         <sphereGeometry args={[1, 8, 6]} />
         <meshStandardMaterial color="#ffb0a6" emissive="#ff2d1a" emissiveIntensity={2.6} />
-      </instancedMesh>
-      <instancedMesh ref={darkMesh} args={[undefined, undefined, darkInstances.length]}>
+      </InstanceBatch>
+      <InstanceBatch items={darkInstances} drawDistance={PROP_DRAW_DISTANCE}>
         <sphereGeometry args={[1, 8, 6]} />
         <meshStandardMaterial color="#242a30" roughness={0.4} />
-      </instancedMesh>
+      </InstanceBatch>
     </>
   );
 }
@@ -725,41 +697,36 @@ export function Rooftops({ city, seed }: RooftopsProps) {
     return { huts, tanks, masts };
   }, [city, seed]);
 
-  const hutMesh = useRef<THREE.InstancedMesh>(null);
-  const tankMesh = useRef<THREE.InstancedMesh>(null);
-  const mastMesh = useRef<THREE.InstancedMesh>(null);
-
-  useInstances(hutMesh, hutInstances, TREE_DRAW_DISTANCE);
-  useInstances(tankMesh, tankInstances, TREE_DRAW_DISTANCE);
-  useInstances(mastMesh, mastInstances, TREE_DRAW_DISTANCE);
-
   return (
     <>
-      <instancedMesh
-        ref={hutMesh}
-        args={[undefined, undefined, Math.max(1, hutInstances.length)]}
+      <InstanceBatch
+        items={hutInstances}
+        drawDistance={TREE_DRAW_DISTANCE}
+        capacity={Math.max(1, hutInstances.length)}
         castShadow
         receiveShadow
       >
         <boxGeometry />
         <meshStandardMaterial color="#9aa1a8" roughness={0.9} />
-      </instancedMesh>
-      <instancedMesh
-        ref={tankMesh}
-        args={[undefined, undefined, Math.max(1, tankInstances.length)]}
+      </InstanceBatch>
+      <InstanceBatch
+        items={tankInstances}
+        drawDistance={TREE_DRAW_DISTANCE}
+        capacity={Math.max(1, tankInstances.length)}
         castShadow
         receiveShadow
       >
         <latheGeometry args={[tankProfile, 10]} />
         <meshStandardMaterial color="#7d5a3c" roughness={0.95} />
-      </instancedMesh>
-      <instancedMesh
-        ref={mastMesh}
-        args={[undefined, undefined, Math.max(1, mastInstances.length)]}
+      </InstanceBatch>
+      <InstanceBatch
+        items={mastInstances}
+        drawDistance={TREE_DRAW_DISTANCE}
+        capacity={Math.max(1, mastInstances.length)}
       >
         <boxGeometry />
         <meshStandardMaterial color="#c8ccd2" metalness={0.6} roughness={0.4} />
-      </instancedMesh>
+      </InstanceBatch>
     </>
   );
 }

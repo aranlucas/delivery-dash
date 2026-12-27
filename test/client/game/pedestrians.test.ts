@@ -23,7 +23,6 @@ test("a walker clears the approaching lane, lands and resumes crossing", () => {
 
   expect(returned).toBe(true);
 
-  expect(person.x).toBeGreaterThan(x);
   expect(person.x).toBeGreaterThan(x + 2.5);
   expect(person.z).toBeCloseTo(z);
 });

@@ -1,7 +1,7 @@
 import { decodeServerMessage } from "../shared/wire-schema";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import { DEFAULT_MODE, type GameMode } from "../shared/game-modes";
-import { remotePositions, useGameStore } from "./store";
+import { clockOffsetFor, remotePositions, useGameStore } from "./store";
 
 let socket: WebSocket | undefined;
 
@@ -57,13 +57,11 @@ export function connect(
 
     const store = useGameStore.getState();
 
-    if (session) {
-      store.set({
-        connected: false,
-        connecting: false,
-        lastError: store.lastError ?? "Connection closed. Please try again.",
-      });
-    }
+    store.set({
+      connected: false,
+      connecting: false,
+      lastError: store.lastError ?? "Connection closed. Please try again.",
+    });
 
     socket = undefined;
   });
@@ -102,6 +100,7 @@ function handle(message: ServerMessage) {
         seed: message.seed,
         phase: message.phase,
         players: message.players,
+        clockOffset: clockOffsetFor(message.serverTime, Date.now(), store.clockOffset),
         countdownEndsAt: message.countdownEndsAt,
         raceStartedAt: message.raceStartedAt,
         raceEndsAt: message.raceEndsAt,
@@ -121,6 +120,7 @@ function handle(message: ServerMessage) {
         cameraMode: message.phase === "racing" ? store.cameraMode : "drive",
         mode: message.mode,
         phase: message.phase,
+        clockOffset: clockOffsetFor(message.serverTime, Date.now(), store.clockOffset),
         countdownEndsAt: message.countdownEndsAt,
         raceStartedAt: message.raceStartedAt,
         raceEndsAt: message.raceEndsAt,

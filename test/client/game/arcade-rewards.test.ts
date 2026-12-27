@@ -25,12 +25,14 @@ test("delivery rush tiers reward longer controlled drifts", () => {
   assert.ok((rushRewardForCharge(180)?.duration ?? 0) > (rushRewardForCharge(45)?.duration ?? 0));
 });
 
-function samplePass(distances: number[], speed: number) {
+function samplePass(distances: number[], speed: number | number[]) {
   let tracker: NearMissTracker | undefined;
   let awards = 0;
 
-  for (const distance of distances) {
-    const update = updateNearMissPass(tracker, distance, 0, speed);
+  const speeds = [speed].flat();
+
+  for (const [step, distance] of distances.entries()) {
+    const update = updateNearMissPass(tracker, distance, 0, speeds[step] ?? speeds[0]);
     tracker = update.tracker;
 
     if (update.awarded) {
@@ -51,24 +53,7 @@ test("a collision and a slow pass never count as near misses", () => {
 });
 
 test("accelerating only after leaving the close zone does not retroactively score", () => {
-  let tracker: NearMissTracker | undefined;
-  let awards = 0;
-
-  for (const [distance, speed] of [
-    [5.2, 10],
-    [3.4, 10],
-    [6.5, 30],
-    [7.5, 30],
-  ] as const) {
-    const update = updateNearMissPass(tracker, distance, 0, speed);
-    tracker = update.tracker;
-
-    if (update.awarded) {
-      awards++;
-    }
-  }
-
-  assert.equal(awards, 0);
+  assert.equal(samplePass([5.2, 3.4, 6.5, 7.5], [10, 10, 30, 30]), 0);
 });
 
 test("a frame-spanning swept collision cannot become a near-miss reward", () => {

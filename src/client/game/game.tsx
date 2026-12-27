@@ -103,13 +103,6 @@ function Sun({ inspecting, shadows }: SunProps) {
   );
 }
 
-interface SceneProps {
-  seed: number;
-  city: CityData;
-  orders: Order[];
-  course: string;
-}
-
 // Software WebGL can expose float buffers yet take seconds to render the shadow
 // map and post effects. Keep the baked shading and all models on those devices.
 function isSoftwareRenderer(renderer: THREE.WebGLRenderer) {
@@ -125,7 +118,7 @@ function isSoftwareRenderer(renderer: THREE.WebGLRenderer) {
   return /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(name);
 }
 
-function Scene({ seed, city, orders, course }: SceneProps) {
+function Scene({ seed, city, orders, course }: GameProps) {
   // Traffic must advance before default-priority collision and fleet callbacks.
   useFrame(({ clock }) => updateTraffic(city, clock.elapsedTime), -1);
   const players = useGameStore((s) => s.players);
@@ -160,7 +153,6 @@ function Scene({ seed, city, orders, course }: SceneProps) {
         spawnYaw={city.spawns[self.spawnIndex].yaw}
         city={city}
         phase={phase}
-        color={self.color}
         carrying={self.leg === "dropoff"}
         controlsEnabled={!inspecting}
       />

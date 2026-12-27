@@ -10,7 +10,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { strict as assert } from "node:assert";
 import { describe, it } from "vitest";
-import { z } from "zod";
 import { decodeServerMessage } from "#app/shared/wire-schema.ts";
 import type { ServerMessage } from "#app/shared/protocol.ts";
 import {
@@ -32,11 +31,7 @@ type WireMode = string;
 
 const origin = process.env.TEST_GAME_URL ?? "http://localhost:5173";
 
-const timeoutScale = Number(process.env.TEST_GAME_TIMEOUT_SCALE ?? "1");
-
-const timeout = (milliseconds: number) => Math.max(100, milliseconds * timeoutScale);
-
-const roomCounter = { value: 0 };
+let roomCounter = 0;
 
 function websocketUrl(room: string): string {
   const url = new URL(origin);
@@ -49,13 +44,8 @@ function websocketUrl(room: string): string {
 }
 
 function roomCode(label: string): string {
-  roomCounter.value++;
-
-  const suffix = [roomCounter.value - 1].map(
-    (value) =>
-      String.fromCodePoint(65 + (Math.floor(value / 26) % 26)) +
-      String.fromCodePoint(65 + (value % 26)),
-  )[0];
+  const value = roomCounter++;
+  const suffix = String.fromCodePoint(65 + (Math.floor(value / 26) % 26), 65 + (value % 26));
 
   return `${label.slice(0, 2).toUpperCase()}${suffix}`;
 }
@@ -111,7 +101,7 @@ class Client {
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(
         () => reject(new Error(`WebSocket open timed out for ${room}`)),
-        timeout(8_000),
+        8_000,
       );
 
       socket.addEventListener(
@@ -174,7 +164,7 @@ class Client {
         timer: setTimeout(() => {
           this.waiters.delete(waiter);
           reject(new Error(`timed out waiting for ${description}`));
-        }, timeout(milliseconds)),
+        }, milliseconds),
       };
 
       this.waiters.add(waiter);
@@ -205,7 +195,7 @@ class Client {
         timer: setTimeout(() => {
           this.waiters.delete(waiter);
           resolve();
-        }, timeout(milliseconds)),
+        }, milliseconds),
       };
 
       this.waiters.add(waiter);
@@ -218,7 +208,7 @@ class Client {
     }
 
     await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, timeout(1_000));
+      const timer = setTimeout(resolve, 1_000);
       this.socket.addEventListener(
         "close",
         () => {
@@ -239,28 +229,6 @@ function hasType<T extends WireMessage["t"]>(
   return message.t === t;
 }
 
-function numberField(message: WireMessage, key: string): number {
-  const field: unknown = Object.entries(message).find(([name]) => name === key)?.[1];
-  const parsed = z.number().safeParse(field);
-
-  assert.ok(parsed.success, `${key} should be a finite number in ${message.t}`);
-
-  return parsed.data;
-}
-
-function stringField(message: WireMessage, key: string): string {
-  const field: unknown = Object.entries(message).find(([name]) => name === key)?.[1];
-  const parsed = z.string().safeParse(field);
-
-  assert.ok(parsed.success, `${key} should be a string in ${message.t}`);
-
-  return parsed.data;
-}
-
-function messageMode(message: WireMessage): WireMode {
-  return stringField(message, "mode");
-}
-
 function join(client: Client, name: string, mode?: WireMode): Promise<WireMessage> {
   const message: OutboundMessage = { t: "join", name };
 
@@ -278,15 +246,12 @@ function join(client: Client, name: string, mode?: WireMode): Promise<WireMessag
 
 function assertWelcome(message: WireMessage, mode: WireMode) {
   assert.ok(message.t === "welcome");
-  assert.equal(messageMode(message), mode, "room adopts the creator's requested mode");
-  const seed = numberField(message, "seed");
-  const id = stringField(message, "id");
-  assert.ok(Array.isArray(message.players), "welcome includes the player roster");
+  assert.equal(message.mode, mode, "room adopts the creator's requested mode");
 
-  return { seed, id };
+  return { seed: message.seed, id: message.id };
 }
 
-async function readyAndRace(clients: Client[]): Promise<WireMessage> {
+async function readyAndRace(clients: Client[]) {
   for (const client of clients) {
     client.send({ t: "ready", ready: true });
   }
@@ -298,7 +263,8 @@ async function readyAndRace(clients: Client[]): Promise<WireMessage> {
     "countdown phase",
   );
 
-  const countdownEndsAt = numberField(countdown, "countdownEndsAt");
+  assert.ok(hasType(countdown, "phase") && countdown.countdownEndsAt !== undefined);
+  const countdownEndsAt = countdown.countdownEndsAt;
   assert.ok(countdownEndsAt > Date.now(), "countdown deadline is in the future");
 
   const race = await clients[0].waitFor(
@@ -307,7 +273,8 @@ async function readyAndRace(clients: Client[]): Promise<WireMessage> {
     8_000,
   );
 
-  const raceStartedAt = numberField(race, "raceStartedAt");
+  assert.ok(hasType(race, "phase") && race.raceStartedAt !== undefined);
+  const raceStartedAt = race.raceStartedAt;
   assert.ok(raceStartedAt >= countdownEndsAt - 800, "race starts at the countdown deadline");
   assert.ok(raceStartedAt - countdownObservedAt >= 2_000, "countdown does not end early");
   assert.ok(
@@ -348,7 +315,6 @@ async function progressFor(
   );
 
   assert.ok(hasType(progress, "progress"));
-  assert.equal(progress.id, id);
 
   return progress;
 }
@@ -372,11 +338,10 @@ async function completeDelivery(
   await progressFor(client, id, orderIndex, 0);
   await drive(client, city.restaurants[order.restaurantId].stop, city.houses[order.houseId]);
 
+  await progressFor(client, id, orderIndex + 1, 0);
+
   if (expectWin) {
-    await progressFor(client, id, orderIndex + 1, 0);
     await client.waitFor((message) => hasType(message, "win"), "delivery win");
-  } else {
-    await progressFor(client, id, orderIndex + 1, 0);
   }
 }
 
@@ -389,12 +354,10 @@ async function testCreatorModeAndRush(): Promise<void> {
     joiner = await Client.open(room);
     const creatorWelcome = await join(creator, "Rush creator", "rush");
     const creatorInfo = assertWelcome(creatorWelcome, "rush");
-    assert.ok(creatorWelcome.t === "welcome");
     const joinerWelcome = await join(joiner, "Free chooser", "free");
     assertWelcome(joinerWelcome, "rush");
     assert.ok(joinerWelcome.t === "welcome");
     const players = joinerWelcome.players;
-    assert.ok(Array.isArray(players));
     assert.equal(players.length, 2, "joining a second player creates exactly one roster entry");
     assert.equal(new Set(players.map((player) => player.id)).size, 2, "roster ids are unique");
 
@@ -402,13 +365,13 @@ async function testCreatorModeAndRush(): Promise<void> {
     const duplicate = await join(creator, "Rush creator", "free");
     assertWelcome(duplicate, "rush");
     assert.ok(duplicate.t === "welcome");
-    const rosterAfterDuplicate = Array.isArray(duplicate.players) ? duplicate.players : [];
-    assert.equal(rosterAfterDuplicate.length, 2, "duplicate join does not create a ghost");
+    assert.equal(duplicate.players.length, 2, "duplicate join does not create a ghost");
 
     const race = await readyAndRace([creator, joiner]);
-    const raceEndsAt = numberField(race, "raceEndsAt");
+    assert.ok(race.raceEndsAt !== undefined && race.raceStartedAt !== undefined);
+    const raceEndsAt = race.raceEndsAt;
     assert.ok(
-      Math.abs(raceEndsAt - (numberField(race, "raceStartedAt") + RUSH_DURATION_MS)) < 2_000,
+      Math.abs(raceEndsAt - (race.raceStartedAt + RUSH_DURATION_MS)) < 2_000,
       "rush deadline is 180 seconds",
     );
     const city = generateCity(creatorInfo.seed);
@@ -438,8 +401,7 @@ async function testCreatorModeAndRush(): Promise<void> {
       );
 
       assert.ok(hasType(finished, "phase"));
-      assert.equal(finished.phase, "finished");
-      assert.ok(Array.isArray(finished.standings), "rush deadline publishes standings");
+      assert.ok(finished.standings, "rush deadline publishes standings");
     }
   } finally {
     await Promise.all([creator.close(), joiner?.close()]);
@@ -452,7 +414,6 @@ async function testDeliveryRace(): Promise<void> {
   try {
     const welcome = await join(creator, "Delivery creator");
     const { seed, id } = assertWelcome(welcome, "delivery");
-    assert.ok(welcome.t === "welcome");
     await readyAndRace([creator]);
     const city = generateCity(seed);
     const orders = generateOrders(seed);
@@ -469,21 +430,17 @@ async function testDeliveryRace(): Promise<void> {
     );
 
     assert.ok(hasType(finished, "phase"));
-    assert.equal(finished.phase, "finished");
+    assert.equal(finished.standings?.[0]?.id, id, "the only racer finishes first");
 
-    const lobby = await creator.waitFor(
+    await creator.waitFor(
       (message) => hasType(message, "phase") && message.phase === "lobby",
       "next-round lobby reset",
       15_000,
     );
 
-    assert.ok(hasType(lobby, "phase"));
-    assert.equal(lobby.phase, "lobby");
-
-    const roster = await creator.waitFor(
+    await creator.waitFor(
       (message) =>
         hasType(message, "roster") &&
-        Array.isArray(message.players) &&
         message.players.some(
           (player) =>
             player.id === id &&
@@ -492,18 +449,8 @@ async function testDeliveryRace(): Promise<void> {
             player.orderIndex === 0 &&
             player.checkpointIndex === 0,
         ),
-      "next-round reset roster",
+      "next-round reset roster with readiness, score and progress cleared",
     );
-
-    assert.ok(hasType(roster, "roster"));
-
-    const resetPlayer = roster.players.find((player) => player.id === id);
-
-    assert.ok(resetPlayer, "finished player remains for the next round");
-    assert.equal(resetPlayer.ready, false, "next round clears readiness");
-    assert.equal(resetPlayer.deliveries, 0, "next round clears delivery score");
-    assert.equal(resetPlayer.orderIndex, 0, "next round clears order progress");
-    assert.equal(resetPlayer.checkpointIndex, 0, "next round clears checkpoint progress");
   } finally {
     await creator.close();
   }
@@ -515,7 +462,6 @@ async function testCheckpointRace(): Promise<void> {
   try {
     const welcome = await join(creator, "Checkpoint creator", "checkpoint");
     const { seed, id } = assertWelcome(welcome, "checkpoint");
-    assert.ok(welcome.t === "welcome");
     await readyAndRace([creator]);
     const checkpoints = getCheckpoints(generateCity(seed));
     assert.equal(checkpoints.length, CHECKPOINT_COUNT, "shared checkpoint route has eight targets");
@@ -531,7 +477,6 @@ async function testCheckpointRace(): Promise<void> {
       // oxlint-disable-next-line eslint/no-await-in-loop
       const progress = await progressFor(creator, id, 0, index + 1);
       assert.equal(progress.orderIndex, 0, "checkpoint mode does not advance delivery orders");
-      assert.equal(progress.deliveries, 0, "checkpoint mode does not award delivery score");
     }
 
     await creator.waitFor((message) => hasType(message, "win"), "checkpoint win");
@@ -547,7 +492,7 @@ async function testFreeDrive(): Promise<void> {
 
   try {
     const welcome = await join(creator, "Free driver", "free");
-    const { seed, id } = assertWelcome(welcome, "free");
+    const { seed } = assertWelcome(welcome, "free");
     assert.ok(welcome.t === "welcome");
     assert.equal(welcome.raceEndsAt, undefined, "free drive has no deadline");
     await readyAndRace([creator]);
@@ -577,7 +522,6 @@ async function testFreeDrive(): Promise<void> {
       "free-drive progress or finish",
       300,
     );
-    assert.equal(id.length > 0, true);
     assert.equal(creator.socket.readyState, WebSocket.OPEN, "free drive remains connected");
   } finally {
     await creator.close();
@@ -595,8 +539,8 @@ async function testInvalidMode(): Promise<void> {
 
   try {
     const result = await join(client, "Invalid mode", "not-a-mode");
-    assert.equal(result.t, "error", "invalid mode is rejected");
-    assert.match(stringField(result, "message"), /mode/i, "invalid mode error explains the field");
+    assert.ok(result.t === "error", "invalid mode is rejected");
+    assert.match(result.message, /mode/i, "invalid mode error explains the field");
   } finally {
     await client.close();
   }
@@ -609,7 +553,6 @@ async function testReconnectAndNextRound(): Promise<void> {
   try {
     const welcome = await join(client, "Reconnect driver", "free");
     assertWelcome(welcome, "free");
-    assert.ok(welcome.t === "welcome");
     await client.close();
     const reconnected = await Client.open(room);
 

@@ -1,3 +1,5 @@
+import { toLocalFrame } from "../../shared/ramps";
+
 type Heading = { x: number; z: number; yaw: number };
 
 type MovingCar = Heading & { speed: number };
@@ -23,12 +25,8 @@ export function inSlipstream(own: MovingCar, leader: Heading) {
     return false;
   }
 
-  const forwardX = Math.sin(leader.yaw);
-  const forwardZ = Math.cos(leader.yaw);
-  const dx = own.x - leader.x;
-  const dz = own.z - leader.z;
-  const behind = -(dx * forwardX + dz * forwardZ);
-  const beside = dx * forwardZ - dz * forwardX;
+  const { along, across: beside } = toLocalFrame(own.x, own.z, leader.x, leader.z, leader.yaw);
+  const behind = -along;
   const turn = Math.atan2(Math.sin(own.yaw - leader.yaw), Math.cos(own.yaw - leader.yaw));
 
   return (
@@ -44,12 +42,8 @@ export function inSlipstream(own: MovingCar, leader: Heading) {
  * out of its wake. Dropping back out of range or braking away pays nothing.
  */
 export function pulledOutOfSlipstream(own: Heading, leader: Heading) {
-  const forwardX = Math.sin(leader.yaw);
-  const forwardZ = Math.cos(leader.yaw);
-  const dx = own.x - leader.x;
-  const dz = own.z - leader.z;
-  const behind = -(dx * forwardX + dz * forwardZ);
-  const beside = dx * forwardZ - dz * forwardX;
+  const { along, across: beside } = toLocalFrame(own.x, own.z, leader.x, leader.z, leader.yaw);
+  const behind = -along;
 
   return behind <= SLIPSTREAM.farthest && behind >= -6 && Math.abs(beside) > SLIPSTREAM.halfWidth;
 }

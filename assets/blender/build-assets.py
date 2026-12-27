@@ -146,12 +146,7 @@ def bump(position, center, spread):
 
 
 def body_half_width(spec, position):
-    width_scale = spec["profile"][-1][1]
-    for start, end in zip(spec["profile"], spec["profile"][1:]):
-        if start[0] <= position <= end[0]:
-            progress = 0.0 if start[0] == end[0] else (position - start[0]) / (end[0] - start[0])
-            width_scale = start[1] + (end[1] - start[1]) * progress
-            break
+    width_scale = interpolate_station(spec["profile"], position)[0]
     flare = spec["arch"] * (
         bump(position, spec["axle_inset"], 0.15)
         + bump(position, 1.0 - spec["axle_inset"], 0.15)
@@ -1246,37 +1241,8 @@ def build_props(mats):
     return roots
 
 
-def select_tree(parent):
-    bpy.ops.object.select_all(action="DESELECT")
-    parent.select_set(True)
-    for child in parent.children_recursive:
-        child.select_set(True)
-    bpy.context.view_layer.objects.active = parent
-
-
-def export_parent(parent, path):
+def export_roots(roots, path):
     path.parent.mkdir(parents=True, exist_ok=True)
-    display_location = parent.location.copy()
-    parent.location = (0, 0, 0)
-    bpy.context.view_layer.update()
-    select_tree(parent)
-    bpy.ops.export_scene.gltf(
-        filepath=str(path),
-        export_format="GLB",
-        use_selection=True,
-        export_materials="EXPORT",
-        export_vertex_color="ACTIVE",
-        export_cameras=False,
-        export_lights=False,
-        export_extras=True,
-        export_texcoords=False,
-    )
-    parent.location = display_location
-    bpy.context.view_layer.update()
-
-
-def export_props(roots):
-    PROP_PATH.parent.mkdir(parents=True, exist_ok=True)
     display_locations = {root: root.location.copy() for root in roots}
     bpy.ops.object.select_all(action="DESELECT")
     for root in roots:
@@ -1286,7 +1252,7 @@ def export_props(roots):
             child.select_set(True)
     bpy.context.view_layer.update()
     bpy.ops.export_scene.gltf(
-        filepath=str(PROP_PATH),
+        filepath=str(path),
         export_format="GLB",
         use_selection=True,
         export_materials="EXPORT",
@@ -1359,8 +1325,8 @@ def main():
     frame_source_scene()
 
     for kind, (parent, _) in vehicles.items():
-        export_parent(parent, VEHICLE_DIR / f"{kind}.glb")
-    export_props(prop_roots)
+        export_roots([parent], VEHICLE_DIR / f"{kind}.glb")
+    export_roots(prop_roots, PROP_PATH)
 
     # Fleet trim is a deliberately coarse instancing LOD stored in each GLB. Showing it on top
     # of the full car creates a second set of boxy window bars in the editable overview. Topper

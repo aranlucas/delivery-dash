@@ -10,8 +10,8 @@ export class RaceRoom extends DurableObject<Env> {
     this.room = new RaceRoomCore(ctx);
   }
 
-  fetch(request: Request): Promise<Response> {
-    return Promise.resolve(this.room.fetch(request));
+  fetch(): Promise<Response> {
+    return Promise.resolve(this.room.fetch());
   }
 
   webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {

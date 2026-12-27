@@ -1,19 +1,12 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { City, Ramp } from "../../shared/city";
+import type { City } from "../../shared/city";
 import { RAMP_BARRIER_WIDTH, rampHeight } from "../../shared/ramps";
 import { makeRampGeometry, makeRampRibbonGeometry } from "./ramp-geometry";
 import { makeAsphaltTexture, makeConcreteTexture, makeRampHazardTexture } from "./textures";
+import { placeOffset, type Vec3 } from "./place-offset";
 import { StaticInstances, type StaticInstance } from "./static-instances";
-
-type Vec3 = [number, number, number];
-
-const position = (r: Ramp, across: number, y: number, along: number): Vec3 => [
-  r.x + Math.cos(r.yaw) * across + Math.sin(r.yaw) * along,
-  y,
-  r.z - Math.sin(r.yaw) * across + Math.cos(r.yaw) * along,
-];
 
 const rotation = (pitch: number, yaw: number): Vec3 => {
   const euler = new THREE.Euler().setFromQuaternion(
@@ -123,7 +116,13 @@ export function Ramps({ city }: RampsProps) {
       const lipT = 1 - 0.18 / r.length;
       const slope = Math.atan2(r.height - rampHeight(r, 1 - 0.4 / r.length), 0.4);
       lips.push({
-        position: position(r, 0, rampHeight(r, lipT) + 0.035, (lipT - 0.5) * r.length),
+        position: placeOffset(
+          [r.x, r.z],
+          r.yaw,
+          0,
+          rampHeight(r, lipT) + 0.035,
+          (lipT - 0.5) * r.length,
+        ),
         rotation: rotation(-slope, r.yaw),
         scale: [r.width, 0.08, 0.32],
       });
@@ -132,7 +131,7 @@ export function Ramps({ city }: RampsProps) {
         const across = side * (r.width / 2 + 0.04);
         const stations = [0.28, 0.52, 0.76, 0.98];
         ribs.push({
-          position: position(r, across, 0.09, r.length * 0.13),
+          position: placeOffset([r.x, r.z], r.yaw, across, 0.09, r.length * 0.13),
           rotation: [0, r.yaw, 0],
           scale: [0.23, 0.18, r.length * 0.74],
         });
@@ -142,12 +141,12 @@ export function Ramps({ city }: RampsProps) {
           const top = rampHeight(r, t);
           const along = (t - 0.5) * r.length;
           ribs.push({
-            position: position(r, across, top / 2, along),
+            position: placeOffset([r.x, r.z], r.yaw, across, top / 2, along),
             rotation: [0, r.yaw, 0],
             scale: [0.14, Math.max(0.06, top), 0.18],
           });
           hardware.push({
-            position: position(r, across + side * 0.085, top - 0.14, along),
+            position: placeOffset([r.x, r.z], r.yaw, across + side * 0.085, top - 0.14, along),
             scale: [0.045, 0.09, 0.09],
             rotation: [0, r.yaw, 0],
           });
@@ -159,14 +158,20 @@ export function Ramps({ city }: RampsProps) {
           const previous = stations[i - 1];
           const dz = (t - previous) * r.length;
           ribs.push({
-            position: position(r, across, top / 2, ((t + previous) / 2 - 0.5) * r.length),
+            position: placeOffset(
+              [r.x, r.z],
+              r.yaw,
+              across,
+              top / 2,
+              ((t + previous) / 2 - 0.5) * r.length,
+            ),
             rotation: rotation(Math.atan2(dz, top), r.yaw),
             scale: [0.1, Math.hypot(dz, top), 0.12],
           });
         }
 
         hardware.push({
-          position: position(r, across, 0.045, r.length * 0.36),
+          position: placeOffset([r.x, r.z], r.yaw, across, 0.045, r.length * 0.36),
           rotation: [0, r.yaw, 0],
           scale: [0.65, 0.09, 1.1],
         });

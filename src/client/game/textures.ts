@@ -74,8 +74,7 @@ export const SUN_OFFSET = new THREE.Vector3(58, 112, -93);
 
 /** Shared by the sky and the car's reflections. Paint the cloud banks once at load. */
 export function makeHarborSky() {
-  const [element, ctx] = canvas(2048);
-  element.height = 1024;
+  const [element, ctx] = canvas(2048, 1024);
   ctx.scale(2, 2);
   const rng = mulberry32(513);
   const sky = ctx.createLinearGradient(0, 0, 0, 512);
@@ -258,8 +257,7 @@ export const FACADE_STYLES: FacadeStyle[] = [
 
 /** Enamel shop signs. One texture per business is shared by every branch. */
 export function makeMarquee(name: string, paint: string) {
-  const [element, ctx] = canvas(512);
-  element.height = 96;
+  const [element, ctx] = canvas(512, 96);
   ctx.fillStyle = paint;
   ctx.fillRect(0, 0, 512, 96);
   ctx.strokeStyle = "#ffde89";
@@ -292,8 +290,7 @@ export function makeMarquee(name: string, paint: string) {
 
 /** Lamp-post pennant with a double star and racing checks, legible from either side. */
 export function makeFestivalBanner() {
-  const [element, ctx] = canvas(128);
-  element.height = 256;
+  const [element, ctx] = canvas(128, 256);
   const gradient = ctx.createLinearGradient(0, 0, 30, 256);
   gradient.addColorStop(0, "#ffb414");
   gradient.addColorStop(1, "#df260b");
@@ -345,8 +342,7 @@ export function makeAwning(paint: string) {
 
 /** Backlit shelving behind blue glass, with reflected bands of daylight. */
 export function makeDisplayWindow() {
-  const [element, ctx] = canvas(512);
-  element.height = 160;
+  const [element, ctx] = canvas(512, 160);
   const rng = mulberry32(1986);
   const wall = ctx.createLinearGradient(0, 0, 0, 160);
   wall.addColorStop(0, "#061525");

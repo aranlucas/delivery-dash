@@ -4,7 +4,6 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.worker-test.tsbuildinfo",
     "types": ["node", "./.cloudflare/types/index.d.ts", "@cloudflare/vitest-plugin/types"]
   },
-  "exclude": [],
   "include": [
     "test/worker",
     "src/worker",

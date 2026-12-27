@@ -5,9 +5,12 @@ import {
   blocked,
   generateCity,
   groundHeightAt,
+  outwardYaw,
+  yawedShellColliders,
   zoneAt,
   type Ramp,
 } from "@/shared/city.ts";
+import { storefrontModel } from "@/shared/delivery-assets.ts";
 import { TARGET_RADIUS } from "@/shared/protocol.ts";
 
 // Authored map features must remain driveable for every procedural building/parking seed.
@@ -80,3 +83,49 @@ for (const seed of [1, 99, 777, 2026, 12345]) {
     }
   });
 }
+
+test("restaurant corners are solid where the 45 degree shell is drawn", () => {
+  const city = generateCity(1);
+
+  for (const place of city.restaurants.filter((entry) => !storefrontModel(entry.name))) {
+    const yaw = outwardYaw(place.pos);
+    // Local corner of the 8.5 x 6 shell, nudged 0.3 m inside, mapped to world with the shell yaw.
+    const [lx, lz] = [4.25 - 0.3, 3 - 0.3];
+    const x = place.pos[0] + lx * Math.cos(yaw) + lz * Math.sin(yaw);
+    const z = place.pos[1] - lx * Math.sin(yaw) + lz * Math.cos(yaw);
+    assert.equal(blocked(city, x, z, 0), true, `${place.name} corner is drivable`);
+  }
+});
+
+test("yawed shell colliders cover the drawn footprint and stay near it", () => {
+  const yaw = Math.PI / 4;
+  const boxes = yawedShellColliders([10, -20], yaw, 8.5, 6, 5);
+
+  const covered = (x: number, z: number) =>
+    boxes.some((box) => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ);
+
+  // Local frame of the shell: +x along its width, +z toward its front.
+  const local = (x: number, z: number) => {
+    const dx = x - 10;
+    const dz = z + 20;
+
+    return {
+      lx: dx * Math.cos(yaw) - dz * Math.sin(yaw),
+      lz: dx * Math.sin(yaw) + dz * Math.cos(yaw),
+    };
+  };
+
+  for (let x = 0; x <= 20; x += 0.25) {
+    for (let z = -30; z <= -10; z += 0.25) {
+      const { lx, lz } = local(x, z);
+      const inside = Math.abs(lx) < 4.25 && Math.abs(lz) < 3;
+      const farOutside = Math.abs(lx) > 4.25 + 1.6 || Math.abs(lz) > 3 + 1.6;
+
+      if (inside) {
+        assert.equal(covered(x, z), true, `gap inside the shell at ${x},${z}`);
+      } else if (farOutside) {
+        assert.equal(covered(x, z), false, `solid far outside the shell at ${x},${z}`);
+      }
+    }
+  }
+});

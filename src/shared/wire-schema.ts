@@ -26,6 +26,8 @@ const standingSchema = playerSchema.pick({
 });
 
 const deadlines = {
+  /** Server Date.now() when the message was sent; lets clients correct their own clock. */
+  serverTime: z.number().optional(),
   countdownEndsAt: z.number().optional(),
   raceStartedAt: z.number().optional(),
   raceEndsAt: z.number().optional(),
@@ -47,11 +49,9 @@ export const attachmentSchema = z.object({
 
 export const clientEnvelopeSchema = z.looseObject({ t: z.string() });
 
-const playerNameSchema = z.string();
-
 export const joinSchema = z.object({
   t: z.literal("join"),
-  name: playerNameSchema,
+  name: z.string(),
   mode: modeSchema.optional(),
   invite: z.boolean().optional(),
 });

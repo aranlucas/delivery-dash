@@ -8,7 +8,6 @@
     "skipLibCheck": true,
     "moduleResolution": "bundler",
     "moduleDetection": "force",
-    "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
@@ -16,6 +15,5 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["./.cloudflare/types/index.d.ts"]
   },
-  "include": ["src/worker", "src/shared", "cloudflare.config.ts", ".cloudflare/types"],
-  "exclude": ["**/*.test.ts"]
+  "include": ["src/worker", "src/shared", "cloudflare.config.ts", ".cloudflare/types"]
 }

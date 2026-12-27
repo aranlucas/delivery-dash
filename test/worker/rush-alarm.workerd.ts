@@ -5,6 +5,13 @@ import { expect, test, vi } from "vitest";
 import { generateCity, generateOrders, type Place } from "../../src/shared/city.ts";
 import { decodeServerMessage, type ServerMessage } from "../../src/shared/wire-schema.ts";
 
+test("the Worker entry rejects a room request that is not a WebSocket upgrade", async () => {
+  const worker = exports.default;
+  assert.ok(worker, "Worker exports a fetch handler");
+  const response = await worker.fetch("https://game.test/api/room/UPGR/ws");
+  assert.equal(response.status, 426);
+});
+
 test("Rush publishes standings when its three-minute Durable Object alarm falls due", async () => {
   const room = "TIME";
   const worker = exports.default;

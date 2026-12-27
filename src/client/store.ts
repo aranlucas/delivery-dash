@@ -30,6 +30,8 @@ type GameState = {
   seed?: number;
   phase: Phase;
   players: PlayerPub[];
+  /** Server clock minus local clock in ms, so server deadlines compare with serverNow(). */
+  clockOffset: number;
   countdownEndsAt?: number;
   raceStartedAt?: number;
   raceEndsAt?: number;
@@ -59,6 +61,7 @@ const initial: Omit<GameState, "set" | "reset"> = {
   players: [],
   connected: false,
   connecting: false,
+  clockOffset: 0,
   countdownEndsAt: undefined,
   raceStartedAt: undefined,
   raceEndsAt: undefined,
@@ -77,6 +80,15 @@ export const useGameStore = create<GameState>((set) => ({
     set(initial);
   },
 }));
+
+/** Date.now() corrected to the server's clock; server deadlines are absolute server times. */
+export const serverNow = () => Date.now() + useGameStore.getState().clockOffset;
+
+export const clockOffsetFor = (
+  serverTime: number | undefined,
+  localNow: number,
+  previous: number,
+) => (serverTime === undefined ? previous : serverTime - localNow);
 
 export const ownPlayer = (state: Pick<GameState, "selfId" | "players">) =>
   state.players.find((p) => p.id === state.selfId);

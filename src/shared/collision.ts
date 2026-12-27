@@ -22,19 +22,6 @@ const rowOf = (grid: SpatialGrid, z: number) =>
   clampInt(Math.floor((z - grid.minZ) / grid.cell), 0, grid.rows - 1);
 
 export function buildGrid(boxes: AABB[], cell = 50): SpatialGrid {
-  if (boxes.length === 0) {
-    return {
-      cell,
-      cols: 1,
-      rows: 1,
-      minX: 0,
-      minZ: 0,
-      bucketStart: new Int32Array(2),
-      bucketItems: new Int32Array(0),
-      boxes,
-    };
-  }
-
   let minX = Infinity;
   let minZ = Infinity;
   let maxX = -Infinity;

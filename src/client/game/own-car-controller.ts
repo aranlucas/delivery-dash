@@ -1,6 +1,6 @@
 import { BOOST_MAX_SPEED, CAR_ORIGIN_HEIGHT as RIDE_HEIGHT } from "../../shared/vehicle";
 import { useFrame } from "@react-three/fiber";
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
 import { TICK_HZ, type Phase } from "../../shared/protocol";
 import { blocked, groundHeightAt, safeTravel, type City, type Ramp } from "../../shared/city";
@@ -246,7 +246,6 @@ export type OwnCarProps = {
   spawnYaw?: number;
   city: City;
   phase: Phase;
-  color: string;
   carrying: boolean;
   controlsEnabled?: boolean;
 };
@@ -361,6 +360,13 @@ export function useOwnCarController({
     [spawnX, spawnZ, spawnYaw],
   );
 
+  // The countdown can end between a key press and the next frame.
+  const requestHop = useEffectEvent(() => {
+    if (driving) {
+      hopBuffer.current = HOP_BUFFER;
+    }
+  });
+
   useEffect(() => {
     if (!controlsEnabled) {
       pressed.clear();
@@ -372,11 +378,7 @@ export function useOwnCarController({
     const keyDown = (event: KeyboardEvent) => {
       const target = event.target;
 
-      if (
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        (target instanceof HTMLElement && target.isContentEditable)
-      ) {
+      if (target instanceof HTMLInputElement) {
         return;
       }
 
@@ -402,7 +404,7 @@ export function useOwnCarController({
 
       if (key === "e") {
         if (!event.repeat) {
-          hopBuffer.current = HOP_BUFFER;
+          requestHop();
         }
 
         return;
@@ -419,6 +421,7 @@ export function useOwnCarController({
 
     const clearKeys = () => {
       pressed.clear();
+      hopBuffer.current = 0;
       previousHandbrake.current = false;
       driftCharge.current = 0;
       rush.current.remaining = 0;
@@ -445,6 +448,27 @@ export function useOwnCarController({
       clearKeys();
     };
   }, [controlsEnabled]);
+
+  /** Show a reward callout; `grace` also keeps the drift combo alive for at least that long. */
+  const announceReward = (
+    callout: string,
+    score: number,
+    tier: 1 | 2 | 3,
+    hold: number,
+    grace?: number,
+  ) => {
+    drivingTelemetry.callout = callout;
+    drivingTelemetry.calloutScore = score;
+    drivingTelemetry.rewardTier = tier;
+    drivingTelemetry.rewardSequence++;
+    rewardCalloutHold.current = hold;
+
+    if (grace !== undefined) {
+      driftGrace.current = Math.max(driftGrace.current, grace);
+      driftHold.current = 1;
+    }
+  };
+
   useEffect(() => {
     reset();
   }, [reset]);
@@ -840,13 +864,7 @@ export function useOwnCarController({
             tier: rush.current.tier || 1,
           };
           drivingTelemetry.driftScore += slingshot.score;
-          drivingTelemetry.callout = "SLINGSHOT!";
-          drivingTelemetry.calloutScore = slingshot.score;
-          drivingTelemetry.rewardTier = 2;
-          drivingTelemetry.rewardSequence++;
-          rewardCalloutHold.current = 0.75;
-          driftGrace.current = Math.max(driftGrace.current, 0.9);
-          driftHold.current = 1;
+          announceReward("SLINGSHOT!", slingshot.score, 2, 0.75, 0.9);
         }
 
         drivingTelemetry.draft = 0;
@@ -877,12 +895,8 @@ export function useOwnCarController({
           drivingTelemetry.padPulse = 0.9;
           drivingTelemetry.boostPadIndex = index;
           drivingTelemetry.boost = 100;
-          drivingTelemetry.callout = "TURBO!";
-          drivingTelemetry.calloutScore = 90;
           drivingTelemetry.driftScore += 90;
-          drivingTelemetry.rewardTier = 1;
-          drivingTelemetry.rewardSequence++;
-          rewardCalloutHold.current = 0.55;
+          announceReward("TURBO!", 90, 1, 0.55);
           driftGrace.current = 0.5;
 
           const sin = Math.sin(pad.yaw);
@@ -988,13 +1002,7 @@ export function useOwnCarController({
                 1 + Math.floor(drivingTelemetry.driftScore / 220),
               ),
             );
-            drivingTelemetry.callout = landing.label;
-            drivingTelemetry.calloutScore = score;
-            drivingTelemetry.rewardTier = reward.tier;
-            drivingTelemetry.rewardSequence++;
-            rewardCalloutHold.current = 1;
-            driftGrace.current = Math.max(driftGrace.current, reward.duration + 0.6);
-            driftHold.current = 1;
+            announceReward(landing.label, score, reward.tier, 1, reward.duration + 0.6);
           } else if (drivingTelemetry.airTime > 0.4) {
             const airScore = drivingTelemetry.airTime * 260;
             drivingTelemetry.driftScore += airScore;
@@ -1063,12 +1071,8 @@ export function useOwnCarController({
         hopCooldown.current = HOP_COOLDOWN;
 
         if (ollie && launchRamp?.kind === "kicker") {
-          drivingTelemetry.callout = "LIP OLLIE!";
-          drivingTelemetry.calloutScore = 150;
           drivingTelemetry.driftScore += 150;
-          drivingTelemetry.rewardTier = 1;
-          drivingTelemetry.rewardSequence++;
-          rewardCalloutHold.current = 0.5;
+          announceReward("LIP OLLIE!", 150, 1, 0.5);
         }
       }
 
@@ -1083,13 +1087,7 @@ export function useOwnCarController({
         drivingTelemetry.boost = Math.min(100, drivingTelemetry.boost + leapfrogs * 20);
         drivingTelemetry.driftScore += score;
         drivingTelemetry.combo = Math.min(8, drivingTelemetry.combo + leapfrogs);
-        drivingTelemetry.callout = "LEAPFROG!";
-        drivingTelemetry.calloutScore = score;
-        drivingTelemetry.rewardTier = 2;
-        drivingTelemetry.rewardSequence++;
-        rewardCalloutHold.current = 0.7;
-        driftGrace.current = Math.max(driftGrace.current, 0.9);
-        driftHold.current = 1;
+        announceReward("LEAPFROG!", score, 2, 0.7, 0.9);
       }
 
       ownPose.y = surface.current + RIDE_HEIGHT;
@@ -1183,13 +1181,7 @@ export function useOwnCarController({
             8,
             Math.max(drivingTelemetry.combo, 1 + Math.floor(drivingTelemetry.driftScore / 220)),
           );
-          drivingTelemetry.callout = reward.label;
-          drivingTelemetry.calloutScore = reward.score;
-          drivingTelemetry.rewardTier = reward.tier;
-          drivingTelemetry.rewardSequence++;
-          rewardCalloutHold.current = 0.72;
-          driftGrace.current = Math.max(driftGrace.current, reward.duration + 0.35);
-          driftHold.current = 1;
+          announceReward(reward.label, reward.score, reward.tier, 0.72, reward.duration + 0.35);
         }
       }
 
@@ -1206,13 +1198,13 @@ export function useOwnCarController({
             1 + Math.floor(drivingTelemetry.driftScore / 220),
           ),
         );
-        drivingTelemetry.callout = nearMissAwards > 1 ? "THREAD THE NEEDLE!" : "CLOSE CALL!";
-        drivingTelemetry.calloutScore = score;
-        drivingTelemetry.rewardTier = nearMissAwards > 1 ? 3 : 2;
-        drivingTelemetry.rewardSequence++;
-        rewardCalloutHold.current = 0.82;
-        driftGrace.current = Math.max(driftGrace.current, 0.9);
-        driftHold.current = 1;
+        announceReward(
+          nearMissAwards > 1 ? "THREAD THE NEEDLE!" : "CLOSE CALL!",
+          score,
+          nearMissAwards > 1 ? 3 : 2,
+          0.82,
+          0.9,
+        );
       }
 
       drivingTelemetry.drifting = drifting;
@@ -1231,6 +1223,7 @@ export function useOwnCarController({
     } else {
       velocity.set(0, 0);
       wheelDrive.speed = 0;
+      hopBuffer.current = 0;
       driftGrace.current = 0;
       driftHold.current = 0;
       rewardCalloutHold.current = 0;

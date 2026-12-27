@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import {
@@ -31,16 +31,8 @@ import {
 } from "./sidewalk";
 import { Shopfronts } from "./shopfronts";
 import { PROP_DRAW_DISTANCE, boxInstance, useInstances, type Instance } from "./instances";
+import { InstanceBatch } from "./instance-batch";
 
-const matrix = new THREE.Matrix4();
-
-const position = new THREE.Vector3();
-
-const quaternion = new THREE.Quaternion();
-
-const scale = new THREE.Vector3();
-
-const tint = new THREE.Color();
 const white = new THREE.Color("white");
 
 /**
@@ -122,32 +114,18 @@ function BuildingDistrict({ buildings, style }: BuildingDistrictProps) {
     },
     [geometry, material],
   );
-  useLayoutEffect(() => {
-    const instanced = mesh.current;
 
-    if (!instanced) {
-      return;
-    }
+  const items = useMemo(
+    () =>
+      buildings.map((b): Instance => ({
+        pos: [b.x, b.h / 2, b.z],
+        scale: [b.w, b.h, b.d],
+        color: new THREE.Color(b.color).lerp(white, 0.08),
+      })),
+    [buildings],
+  );
 
-    for (let i = 0; i < buildings.length; i++) {
-      const b = buildings[i];
-      instanced.setMatrixAt(
-        i,
-        matrix.compose(
-          position.set(b.x, b.h / 2, b.z),
-          quaternion.identity(),
-          scale.set(b.w, b.h, b.d),
-        ),
-      );
-      instanced.setColorAt(i, tint.set(b.color).lerp(white, 0.08));
-    }
-
-    instanced.instanceMatrix.needsUpdate = true;
-
-    if (instanced.instanceColor) {
-      instanced.instanceColor.needsUpdate = true;
-    }
-  }, [buildings]);
+  useInstances(mesh, items);
 
   return (
     <instancedMesh
@@ -236,46 +214,32 @@ export function Blocks({ city }: BlocksProps) {
     [grass, paving, sidewalk, walkGeometry, topGeometry],
   );
 
-  const walkMesh = useRef<THREE.InstancedMesh>(null);
-  const parkMesh = useRef<THREE.InstancedMesh>(null);
-  const cityMesh = useRef<THREE.InstancedMesh>(null);
-
-  useInstances(walkMesh, walkInstances);
-  useInstances(parkMesh, parkTopInstances);
-  useInstances(cityMesh, cityTopInstances);
-
   return (
     <>
-      <instancedMesh
-        ref={walkMesh}
-        args={[walkGeometry, undefined, walkInstances.length]}
-        receiveShadow
-      >
+      <InstanceBatch items={walkInstances} geometry={walkGeometry} receiveShadow>
         <meshStandardMaterial map={sidewalk} flatShading roughness={0.9} />
-      </instancedMesh>
-      <instancedMesh
-        ref={parkMesh}
-        args={[topGeometry, undefined, Math.max(1, parkTopInstances.length)]}
+      </InstanceBatch>
+      <InstanceBatch
+        items={parkTopInstances}
+        geometry={topGeometry}
+        capacity={Math.max(1, parkTopInstances.length)}
         receiveShadow
       >
         <meshStandardMaterial map={grass} roughness={0.95} />
-      </instancedMesh>
-      <instancedMesh
-        ref={cityMesh}
-        args={[topGeometry, undefined, Math.max(1, cityTopInstances.length)]}
+      </InstanceBatch>
+      <InstanceBatch
+        items={cityTopInstances}
+        geometry={topGeometry}
+        capacity={Math.max(1, cityTopInstances.length)}
         receiveShadow
       >
         <meshStandardMaterial map={paving} roughness={0.92} />
-      </instancedMesh>
+      </InstanceBatch>
     </>
   );
 }
 
-interface RoadMarkingsProps {
-  city: CityData;
-}
-
-export function RoadMarkings({ city }: RoadMarkingsProps) {
+export function RoadMarkings() {
   const dashes = useMemo(() => {
     const items: Instance[] = [];
 
@@ -312,38 +276,14 @@ export function RoadMarkings({ city }: RoadMarkingsProps) {
       }
     }
 
-    // Lane dashes carry on across the elevated decks.
-    for (const deck of city.decks) {
-      const alongX = deck.maxX - deck.minX > deck.maxZ - deck.minZ;
-
-      const from = alongX ? deck.minX : deck.minZ;
-      const to = alongX ? deck.maxX : deck.maxZ;
-
-      const cross = alongX ? (deck.minZ + deck.maxZ) / 2 : (deck.minX + deck.maxX) / 2;
-
-      for (let d = from + 3; d < to - 3; d += 7) {
-        items.push(
-          alongX
-            ? { pos: [d + 1.5, deck.height + 0.03, cross], scale: [3, 1, 0.35] }
-            : {
-                pos: [cross, deck.height + 0.03, d + 1.5],
-                scale: [0.35, 1, 3],
-              },
-        );
-      }
-    }
-
     return items;
-  }, [city]);
-
-  const mesh = useRef<THREE.InstancedMesh>(null);
-  useInstances(mesh, dashes, PROP_DRAW_DISTANCE);
+  }, []);
 
   return (
-    <instancedMesh ref={mesh} args={[undefined, undefined, dashes.length]} receiveShadow>
+    <InstanceBatch items={dashes} drawDistance={PROP_DRAW_DISTANCE} receiveShadow>
       <boxGeometry args={[1, 0.02, 1]} />
       <meshStandardMaterial color="#c9cdd3" roughness={0.8} />
-    </instancedMesh>
+    </InstanceBatch>
   );
 }
 
@@ -388,18 +328,13 @@ export function Crosswalks() {
     return items;
   }, []);
 
-  const mesh = useRef<THREE.InstancedMesh>(null);
-  useInstances(mesh, stripes, PROP_DRAW_DISTANCE);
-
   return (
-    <instancedMesh ref={mesh} args={[undefined, undefined, stripes.length]} receiveShadow>
+    <InstanceBatch items={stripes} drawDistance={PROP_DRAW_DISTANCE} receiveShadow>
       <planeGeometry />
       <meshStandardMaterial color="#e1ded2" roughness={0.89} />
-    </instancedMesh>
+    </InstanceBatch>
   );
 }
-
-export { Ramps } from "../ramp-structures";
 
 interface ExpresswayProps {
   city: CityData;
@@ -492,16 +427,6 @@ export function Expressway({ city }: ExpresswayProps) {
     return items;
   }, [city]);
 
-  const pillarMesh = useRef<THREE.InstancedMesh>(null);
-  const railMesh = useRef<THREE.InstancedMesh>(null);
-  const capMesh = useRef<THREE.InstancedMesh>(null);
-  const paintMesh = useRef<THREE.InstancedMesh>(null);
-
-  useInstances(pillarMesh, pillars);
-  useInstances(railMesh, rails);
-  useInstances(capMesh, caps);
-  useInstances(paintMesh, markings);
-
   return (
     <>
       {decks.map(({ deck, geometry }) => (
@@ -532,34 +457,22 @@ export function Expressway({ city }: ExpresswayProps) {
           </mesh>
         </group>
       ))}
-      <instancedMesh
-        ref={pillarMesh}
-        args={[undefined, undefined, pillars.length]}
-        castShadow
-        receiveShadow
-      >
+      <InstanceBatch items={pillars} castShadow receiveShadow>
         <boxGeometry />
         <meshStandardMaterial map={concrete} color="#d0c9b9" roughness={0.95} />
-      </instancedMesh>
-      <instancedMesh
-        ref={railMesh}
-        args={[undefined, undefined, rails.length]}
-        castShadow
-        receiveShadow
-      >
+      </InstanceBatch>
+      <InstanceBatch items={rails} castShadow receiveShadow>
         <boxGeometry />
         <meshStandardMaterial map={concrete} color="#eee3cc" roughness={0.9} />
-      </instancedMesh>
-      <instancedMesh ref={capMesh} args={[undefined, undefined, caps.length]}>
+      </InstanceBatch>
+      <InstanceBatch items={caps}>
         <boxGeometry />
         <meshStandardMaterial color="#e8ba53" roughness={0.76} />
-      </instancedMesh>
-      <instancedMesh ref={paintMesh} args={[undefined, undefined, markings.length]} receiveShadow>
+      </InstanceBatch>
+      <InstanceBatch items={markings} receiveShadow>
         <boxGeometry />
         <meshStandardMaterial color="#ffedc4" roughness={0.88} />
-      </instancedMesh>
+      </InstanceBatch>
     </>
   );
 }
-
-export { BoostPads } from "../boost-pads";

@@ -10,6 +10,7 @@ import {
   RAMP_BARRIER_HEIGHT,
   rampSurface,
   rampBlocks,
+  toLocalFrame,
   rampUnderside,
 } from "./ramps.ts";
 
@@ -185,6 +186,56 @@ const districtColors = [
 // Each 50-unit cell is road [0,14] then block [14,50]; block center sits at +32.
 export const blockCenter = (index: number) =>
   -WORLD_HALF + ROAD_WIDTH + BLOCK_SIZE / 2 + index * PITCH;
+
+const gridCenter = (v: number) =>
+  blockCenter(
+    Math.max(
+      0,
+      Math.min(GRID_SIZE - 1, Math.round((v + WORLD_HALF - ROAD_WIDTH - BLOCK_SIZE / 2) / PITCH)),
+    ),
+  );
+
+/** Yaw that turns a place's +z front toward the street corner it sits in. */
+export function outwardYaw([x, z]: Pos2) {
+  return Math.atan2(Math.sign(x - gridCenter(x)) || 1, Math.sign(z - gridCenter(z)) || 1);
+}
+
+const SHELL_CELL = 1.5;
+
+/**
+ * Solid footprint of a width x depth shell drawn at `yaw`. A single axis-aligned box cannot follow
+ * a 45 degree shell, so the footprint is tiled with small cells, each boxed.
+ */
+export function yawedShellColliders(
+  [x, z]: Pos2,
+  yaw: number,
+  width: number,
+  depth: number,
+  top: number,
+): AABB[] {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const columns = Math.ceil(width / SHELL_CELL);
+  const rows = Math.ceil(depth / SHELL_CELL);
+  const cellWidth = width / columns;
+  const cellDepth = depth / rows;
+  // Boxes overlap by a hair: collision tests are strict, so shared edges would leave seams.
+  const ex = (Math.abs(c) * cellWidth + Math.abs(s) * cellDepth) / 2 + 0.01;
+  const ez = (Math.abs(s) * cellWidth + Math.abs(c) * cellDepth) / 2 + 0.01;
+  const boxes: AABB[] = [];
+
+  for (let column = 0; column < columns; column++) {
+    for (let row = 0; row < rows; row++) {
+      const lx = (column + 0.5) * cellWidth - width / 2;
+      const lz = (row + 0.5) * cellDepth - depth / 2;
+      const wx = x + lx * c + lz * s;
+      const wz = z - lx * s + lz * c;
+      boxes.push({ minX: wx - ex, maxX: wx + ex, minZ: wz - ez, maxZ: wz + ez, base: 0, top });
+    }
+  }
+
+  return boxes;
+}
 
 export const roadCenter = (index: number) => -WORLD_HALF + index * PITCH + ROAD_WIDTH / 2;
 
@@ -474,8 +525,13 @@ export function safeTravel(
 }
 
 /** True near any elevated structure — used to keep trees and props out of the expressway. */
-export function nearExpressway(city: City, x: number, z: number, margin: number): boolean {
-  for (const deck of city.decks) {
+export function nearExpressway(
+  structures: RoadStructures,
+  x: number,
+  z: number,
+  margin: number,
+): boolean {
+  for (const deck of structures.decks) {
     if (
       x > deck.minX - margin &&
       x < deck.maxX + margin &&
@@ -486,7 +542,7 @@ export function nearExpressway(city: City, x: number, z: number, margin: number)
     }
   }
 
-  for (const ramp of city.ramps) {
+  for (const ramp of structures.ramps) {
     if (ramp.kind === "grade" && Math.hypot(x - ramp.x, z - ramp.z) < ramp.length / 2 + margin) {
       return true;
     }
@@ -743,24 +799,7 @@ function scatterStunts(seed: number, structures: RoadStructures) {
       return false;
     }
 
-    for (const ramp of structures.ramps) {
-      if (Math.hypot(x - ramp.x, z - ramp.z) < ramp.length / 2 + margin) {
-        return false;
-      }
-    }
-
-    for (const deck of structures.decks) {
-      if (
-        x > deck.minX - margin &&
-        x < deck.maxX + margin &&
-        z > deck.minZ - margin &&
-        z < deck.maxZ + margin
-      ) {
-        return false;
-      }
-    }
-
-    return true;
+    return !nearExpressway(structures, x, z, margin);
   };
 
   const onRoad = () => {
@@ -859,10 +898,6 @@ function roadHasStructure(structures: RoadStructures, axis: "x" | "z", cross: nu
   }
 
   for (const ramp of structures.ramps) {
-    if (ramp.kind !== "grade") {
-      continue;
-    }
-
     const alongX = Math.abs(Math.sin(ramp.yaw)) > 0.5;
 
     if (alongX !== (axis === "x")) {
@@ -938,8 +973,7 @@ function inLandingStrip(ramp: Ramp, x: number, z: number) {
     return false;
   }
 
-  const along = (x - ramp.x) * Math.sin(ramp.yaw) + (z - ramp.z) * Math.cos(ramp.yaw);
-  const across = (x - ramp.x) * Math.cos(ramp.yaw) - (z - ramp.z) * Math.sin(ramp.yaw);
+  const { along, across } = toLocalFrame(x, z, ramp.x, ramp.z, ramp.yaw);
   const reach = ramp.length / 2 + (ramp.launch ?? 20) * ramp.height * 0.7 + 18;
 
   return along > 0 && along < reach && Math.abs(across) < ramp.width / 2 + 3;
@@ -1107,8 +1141,7 @@ export function generateCity(seed: number): City {
       const cz = blockCenter(z);
       const edge = BLOCK_SIZE / 2 - 5;
 
-      // Put the target just beyond the curb. The previous road-centre target
-      // was 12m from the storefront, outside the 10m delivery radius.
+      // Just beyond the curb, so the storefront stays inside the 10m delivery radius.
       const lane = BLOCK_SIZE / 2 + ROAD_WIDTH / 4;
 
       for (const [sx, sz] of [
@@ -1248,42 +1281,26 @@ export function generateCity(seed: number): City {
     if (model) {
       buildingAABBs.push(...modelColliders(model, px, pz, storefrontYaw(place)));
     } else {
-      buildingAABBs.push({
-        minX: px - 4.25,
-        maxX: px + 4.25,
-        minZ: pz - 3,
-        maxZ: pz + 3,
-        base: 0,
-        top: 5.2,
-      });
+      buildingAABBs.push(...yawedShellColliders(place.pos, outwardYaw(place.pos), 8.5, 6, 5.2));
     }
   }
 
-  for (const [px, pz] of placePoints.slice(restaurants.length)) {
-    buildingAABBs.push({
-      minX: px - 3,
-      maxX: px + 3,
-      minZ: pz - 3,
-      maxZ: pz + 3,
-      base: 0,
-      top: 5.1,
-    });
+  for (const place of houses) {
+    buildingAABBs.push(...yawedShellColliders(place.pos, outwardYaw(place.pos), 6, 6, 5.1));
   }
 
   buildingAABBs.push(...structures.pillars, ...structures.rails, ...COAST_ROAD_ENDS);
 
   for (const zone of CITY_ZONES) {
-    for (const offset of [-43]) {
-      for (const side of [-1, 1]) {
-        buildingAABBs.push({
-          minX: zone.x + side * 8.5 - 0.5,
-          maxX: zone.x + side * 8.5 + 0.5,
-          minZ: zone.z + offset - 0.65,
-          maxZ: zone.z + offset + 0.65,
-          base: 0,
-          top: 9.6,
-        });
-      }
+    for (const side of [-1, 1]) {
+      buildingAABBs.push({
+        minX: zone.x + side * 8.5 - 0.5,
+        maxX: zone.x + side * 8.5 + 0.5,
+        minZ: zone.z - 43 - 0.65,
+        maxZ: zone.z - 43 + 0.65,
+        base: 0,
+        top: 9.6,
+      });
     }
 
     if (zone.radius) {

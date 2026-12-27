@@ -1,10 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import * as THREE from "three";
+import type { Vec3 } from "./place-offset";
 
 export type StaticInstance = {
-  position: [number, number, number];
-  rotation?: [number, number, number];
-  scale?: [number, number, number];
+  position: Vec3;
+  rotation?: Vec3;
+  scale?: Vec3;
   color?: string;
 };
 
@@ -81,11 +82,10 @@ interface GltfInstancesProps {
   scene: THREE.Object3D;
   items: StaticInstance[];
   shadows?: boolean;
-  batchKey?: string;
 }
 
 /** Walk a GLB scene into instanced parts, sharing the cached model's buffers. */
-export function GltfInstances({ scene, items, shadows, batchKey }: GltfInstancesProps) {
+export function GltfInstances({ scene, items, shadows }: GltfInstancesProps) {
   const parts = useMemo(() => {
     scene.updateMatrixWorld(true);
     const meshes: THREE.Mesh[] = [];
@@ -110,7 +110,7 @@ export function GltfInstances({ scene, items, shadows, batchKey }: GltfInstances
     <>
       {parts.map((part) => (
         <StaticInstances
-          key={batchKey ? `${batchKey}-${part.uuid}` : part.uuid}
+          key={part.uuid}
           items={items}
           geometry={part.geometry}
           material={part.material}

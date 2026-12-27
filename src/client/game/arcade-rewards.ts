@@ -58,15 +58,7 @@ export function addDriftCharge(
 }
 
 export function rushRewardForCharge(charge: number): RushReward | undefined {
-  for (let index = RUSH_REWARDS.length - 1; index >= 0; index--) {
-    const reward = RUSH_REWARDS[index];
-
-    if (charge >= reward.threshold) {
-      return reward;
-    }
-  }
-
-  return undefined;
+  return RUSH_REWARDS.findLast((reward) => charge >= reward.threshold);
 }
 
 /** The burst a stunt pays out directly, without charging a drift for it. */
@@ -150,25 +142,10 @@ export function updateNearMissPass(
     };
   }
 
-  if (!tracker) {
-    const contacted = distance <= TRAFFIC_CONTACT_RADIUS;
-
-    const nextTracker: NearMissTracker = { ...nextPosition };
-
-    if (distance <= NEAR_MISS_ENTRY_RADIUS) {
-      nextTracker.pass = {
-        closest: distance,
-        fastEnough: speed >= NEAR_MISS_MIN_SPEED,
-        hit: contacted,
-      };
-    }
-
-    return { tracker: nextTracker, awarded: false, contacted };
-  }
-
-  const step = Math.hypot(relativeX - tracker.previousX, relativeZ - tracker.previousZ);
-
-  if (step > MAX_TRAFFIC_SWEEP) {
+  if (
+    !tracker ||
+    Math.hypot(relativeX - tracker.previousX, relativeZ - tracker.previousZ) > MAX_TRAFFIC_SWEEP
+  ) {
     const contacted = distance <= TRAFFIC_CONTACT_RADIUS;
 
     const nextTracker: NearMissTracker = { ...nextPosition };

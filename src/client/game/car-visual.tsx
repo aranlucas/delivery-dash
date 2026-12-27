@@ -4,8 +4,6 @@ import { CarModel, type CarLod } from "./car-model";
 import type { CarKind } from "./car-geometry";
 import { BoostFlames, DriftSmoke, RushTrails } from "./car-effects";
 
-const TAXI_YELLOW = "#ffc000";
-
 // Mount the parcel on the boot, or on the roof where a hatch, wing or cargo bay occupies it.
 type ParcelPosition = [number, number, number];
 
@@ -38,13 +36,11 @@ export const CarVisual = ({
   kind = "taxi",
   lod = "full",
 }: CarVisualProps) => {
-  const modelKind = own ? "taxi" : kind;
-
   return (
     <group>
-      <CarModel kind={modelKind} color={own ? TAXI_YELLOW : color} lod={lod} animateWheels={own} />
+      <CarModel kind={kind} color={color} lod={lod} animateWheels={own} />
       {lod === "full" && carrying ? (
-        <group position={parcelPositions[modelKind]}>
+        <group position={parcelPositions[kind]}>
           <RoundedBox castShadow args={[1.35, 0.62, 0.85]} radius={0.055} smoothness={1}>
             <meshStandardMaterial color="#f6b73c" roughness={0.8} />
           </RoundedBox>
