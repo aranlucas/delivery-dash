@@ -182,6 +182,8 @@ Everything goes in `$EVIDENCE`, outside the repository. Open every screenshot: a
 ```sh
 cleanup() {
   local live i
+  # Missing Launch helpers cannot recover on retry. Refuse before touching the browser.
+  typeset -f snapshot_run >/dev/null && typeset -f inspect_run >/dev/null && typeset -f valid_run >/dev/null || return 1
   # Close this run's browser first: its CLI daemon is not a recorded process, so the snapshot would refuse it.
   if [ -n "$OPENED" ]; then [ "$OPENED" = "$RUN" ] && browser close || return 1; OPENED=; SEAL=$(identity); fi
   for i in {1..10}; do snapshot_run && break; [ "$i" = 10 ] && return 1; sleep 0.5; done
