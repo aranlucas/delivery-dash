@@ -9,6 +9,7 @@
     "src/shared",
     "src/client/best-runs.ts",
     "src/client/store.ts",
+    "src/client/net.ts",
     "src/client/game/air-tricks.ts",
     "src/client/game/arcade-rewards.ts",
     "src/client/game/driving-state.ts",

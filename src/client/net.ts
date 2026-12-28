@@ -9,6 +9,7 @@ interface SessionData {
   code: string;
   name: string;
   mode: GameMode;
+  invite?: boolean;
 }
 
 let session: SessionData | undefined;
@@ -26,7 +27,7 @@ export function connect(
   close();
   useGameStore.getState().reset();
   useGameStore.getState().set({ connecting: true, roomCode: code });
-  session = { code, name, mode };
+  session = { code, name, mode, invite };
   const protocol = location.protocol === "https:" ? "wss" : "ws";
   const current = new WebSocket(`${protocol}://${location.host}/api/room/${code}/ws`);
   socket = current;
@@ -75,7 +76,7 @@ export function close() {
 
 export function rejoin() {
   if (session) {
-    connect(session.code, session.name, { mode: session.mode });
+    connect(session.code, session.name, { mode: session.mode, invite: session.invite });
   }
 }
 
@@ -90,6 +91,11 @@ function handle(message: ServerMessage) {
 
   switch (message.t) {
     case "welcome":
+      // An existing room can override the mode selected on the menu.
+      if (session) {
+        session.mode = message.mode;
+      }
+
       store.set({
         screen: "game",
         connected: true,
