@@ -1,9 +1,9 @@
 import { BOOST_MAX_SPEED, CAR_ORIGIN_HEIGHT as RIDE_HEIGHT } from "../../shared/vehicle";
 import { useFrame } from "@react-three/fiber";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
+import { useContext, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
 import { TICK_HZ, type Phase } from "../../shared/protocol";
-import { blocked, groundHeightAt, safeTravel, type City, type Ramp } from "../../shared/city";
+import { type City, type Ramp } from "../../shared/city";
 import { crossesLanding, rampSurface } from "../../shared/ramps";
 import { crossesBoostPad } from "../../shared/boost-pads";
 import { send } from "../net";
@@ -33,10 +33,12 @@ import {
   cabVelocity,
   reportImpact,
 } from "./driving-state";
+import { PhysicsWorld } from "./street-physics";
+import { CarPhysics } from "./car-physics";
 import { findCarRecovery, type RecoveryPose } from "./car-recovery";
 import { wheelSupport, WALK_HEIGHT } from "./city/sidewalk";
-import { resolveHit, trafficContact, type Velocity } from "./impacts";
-import { trafficCars, trafficMotion } from "./traffic";
+import { LEAPFROG_HEIGHT } from "./impacts";
+import { trafficCars } from "./traffic";
 import {
   countTricks,
   createAirTricks,
@@ -66,8 +68,6 @@ const BOOST_DRAIN_PER_SECOND = 27;
 
 const BOOST_RECHARGE_PER_SECOND = 12;
 
-const GRAVITY = 46;
-
 /** Cap on the climb rate a slope can convert into a launch, so ledges never fire the car skyward. */
 const MAX_LAUNCH_SPEED = 20;
 
@@ -86,9 +86,6 @@ const HOP_COOLDOWN = 0.45;
 
 /** A hop pressed just before the wheels touch still fires, so landings can chain into hops. */
 const HOP_BUFFER = 0.18;
-
-/** Wheels this far up clear a traffic car's roof instead of hitting it. */
-const LEAPFROG_HEIGHT = 1.1;
 
 const SLIPSTREAM_RECHARGE = 22;
 
@@ -120,9 +117,6 @@ const CONTROL_KEYS = new Set([
   "e",
 ]);
 
-const approachZero = (value: number, amount: number) =>
-  value > 0 ? Math.max(0, value - amount) : Math.min(0, value + amount);
-
 const driftCallout = (score: number) => {
   if (score >= 600) {
     return "CRAZY DRIFT!";
@@ -139,42 +133,10 @@ const driftCallout = (score: number) => {
   return "DRIFT!";
 };
 
-/**
- * Nudge a car out of geometry it can only have reached by landing on it — a jump that ends inside
- * a guardrail or a bridge column would otherwise wedge it there forever.
- */
-interface HorizontalPosition {
-  x: number;
-  z: number;
-}
-
 interface RushState {
   remaining: number;
   maxSpeed: number;
   tier: RushTier;
-}
-
-function unstick(city: City, pose: HorizontalPosition, height: number, step: number) {
-  for (const radius of [2.5, 5, 9]) {
-    for (let a = 0; a < 8; a++) {
-      const angle = (a / 8) * Math.PI * 2;
-
-      const dx = Math.cos(angle);
-      const dz = Math.sin(angle);
-
-      if (blocked(city, pose.x + dx * radius, pose.z + dz * radius, height)) {
-        continue;
-      }
-
-      const distance = Math.min(radius, step);
-      pose.x += dx * distance;
-      pose.z += dz * distance;
-
-      return true;
-    }
-  }
-
-  return false;
 }
 
 function rampUnder(city: City, x: number, z: number, ground: number): Ramp | undefined {
@@ -250,9 +212,11 @@ export type OwnCarProps = {
   controlsEnabled?: boolean;
 };
 
-function createDrivingVectors() {
+function createDrivingVectors(city: City) {
   return {
-    handling: { steering: 0, spin: 0, pitch: 0, roll: 0, skid: 0 },
+    physics: new CarPhysics(city),
+    input: { engine: 0, brake: 0, steer: 0, handbrake: false },
+    handling: { steering: 0, pitch: 0, roll: 0, skid: 0 },
     curb: new THREE.Vector3(),
     velocity: new THREE.Vector2(),
     forwardVector: new THREE.Vector2(),
@@ -267,13 +231,28 @@ export function useOwnCarController({
   phase,
   controlsEnabled = true,
 }: OwnCarProps) {
+  const sharedWorldRef = useContext(PhysicsWorld);
   const group = useRef<THREE.Group>(null);
   const visual = useRef<THREE.Group>(null);
   const vectors = useRef<ReturnType<typeof createDrivingVectors> | null>(null);
 
   useLayoutEffect(() => {
-    vectors.current = createDrivingVectors();
-  }, []);
+    const drivingVectors = createDrivingVectors(city);
+    vectors.current = drivingVectors;
+
+    if (sharedWorldRef) {
+      sharedWorldRef.current = drivingVectors.physics.world;
+    }
+
+    return () => {
+      if (sharedWorldRef) {
+        sharedWorldRef.current = null;
+      }
+
+      drivingVectors.physics.dispose();
+      vectors.current = null;
+    };
+  }, [city, sharedWorldRef]);
 
   const driftGrace = useRef(0);
   const driftHold = useRef(0);
@@ -292,7 +271,7 @@ export function useOwnCarController({
   /** Height of the ground the wheels are on (or falling toward); ownPose.y adds the ride height. */
   const surface = useRef(0);
   const vertical = useRef(0);
-  const suspensionSpeed = useRef(0);
+
   const airborne = useRef(false);
   const padCooldown = useRef(0);
   const pitch = useRef(0);
@@ -318,14 +297,14 @@ export function useOwnCarController({
       ownPose.speed = 0;
       wheelDrive.speed = 0;
       wheelDrive.heave = 0;
-      suspensionSpeed.current = 0;
+      wheelDrive.steering = 0;
       sent.current = 0;
       vectors.current?.velocity.set(0, 0);
+      vectors.current?.physics.reset();
 
       if (vectors.current) {
         Object.assign(vectors.current.handling, {
           steering: 0,
-          spin: 0,
           pitch: 0,
           roll: 0,
           skid: 0,
@@ -505,12 +484,6 @@ export function useOwnCarController({
     }
 
     if (driving) {
-      if (drivingRequests.propDrag > 0) {
-        velocity.multiplyScalar(1 - drivingRequests.propDrag);
-        suspensionSpeed.current -= drivingRequests.propDrag * 8;
-        drivingRequests.propDrag = 0;
-      }
-
       const previousX = ownPose.x;
       const previousZ = ownPose.z;
 
@@ -567,35 +540,15 @@ export function useOwnCarController({
           steer === 0 ? 17 : 12,
           d,
         );
-        const steeringAuthority = THREE.MathUtils.clamp(speedBeforeSteer / 3, 0, 1);
-
-        const steeringRate = THREE.MathUtils.lerp(
-          0.85,
-          handbrake ? 2.8 : 2.15,
-          THREE.MathUtils.clamp(speedBeforeSteer / 28, 0, 1),
-        );
-
-        const motionDirection = Math.sign(longitudinal || throttle);
-        const highSpeed = THREE.MathUtils.smoothstep(speedBeforeSteer, 30, 55);
-        ownPose.yaw +=
-          handling.steering *
-          steeringRate *
-          steeringAuthority *
-          motionDirection *
-          d *
-          (handbrake ? 1 : 1 - 0.28 * highSpeed);
       }
 
       const decay = Math.exp(-6 * d);
-      ownPose.yaw += (handling.spin * (1 - decay)) / 6;
-      handling.spin *= decay;
       handling.skid = Math.max(0, handling.skid - d);
       handling.pitch *= decay;
       handling.roll *= decay;
       forward.set(Math.sin(ownPose.yaw), Math.cos(ownPose.yaw));
       const right = rightVector.set(Math.cos(ownPose.yaw), -Math.sin(ownPose.yaw));
       longitudinal = velocity.dot(forward);
-      let lateral = velocity.dot(right);
 
       const boosting =
         !flying && boostHeld && throttle > 0 && longitudinal > -1 && drivingTelemetry.boost > 0;
@@ -608,48 +561,29 @@ export function useOwnCarController({
         rushing ? rush.current.maxSpeed : 0,
       );
 
+      const { input, physics } = vectors.current;
+      const braking = throttle * longitudinal < -0.5;
+      input.handbrake = handbrake;
+      input.steer =
+        handling.steering *
+        THREE.MathUtils.lerp(
+          handbrake ? 0.6 : 0.48,
+          handbrake ? 0.23 : 0.14,
+          THREE.MathUtils.smoothstep(speedBeforeSteer, 5, 38),
+        );
+      input.engine = braking
+        ? 0
+        : throttle > 0 && longitudinal < maxForward
+          ? FORWARD_ACCELERATION + (boosting ? 24 : 0) + (rushing ? RUSH_ACCELERATION : 0)
+          : throttle < 0 && longitudinal > -REVERSE_MAX_SPEED
+            ? -REVERSE_ACCELERATION
+            : 0;
+      input.brake =
+        (braking ? BRAKE_DECELERATION : throttle === 0 ? COAST_DECELERATION : 0) +
+        (handbrake ? HANDBRAKE_DECELERATION : 0);
+
       if (flying) {
-        longitudinal *= Math.exp(-0.15 * d);
-      } else if (throttle > 0) {
-        // Above the cap the throttle stops pushing, or it would out-accelerate the limiter's bleed.
-        longitudinal +=
-          (longitudinal < 0
-            ? BRAKE_DECELERATION
-            : longitudinal > maxForward
-              ? 0
-              : FORWARD_ACCELERATION + (boosting ? 24 : 0) + (rushing ? RUSH_ACCELERATION : 0)) * d;
-      } else if (throttle < 0) {
-        longitudinal -= (longitudinal > 0 ? BRAKE_DECELERATION : REVERSE_ACCELERATION) * d;
-      } else {
-        longitudinal = approachZero(longitudinal, COAST_DECELERATION * d);
-      }
-
-      if (handbrake && !flying) {
-        longitudinal = approachZero(longitudinal, HANDBRAKE_DECELERATION * d);
-      }
-
-      if (longitudinal >= 0) {
-        longitudinal =
-          longitudinal > maxForward
-            ? Math.max(maxForward, longitudinal - 9 * d)
-            : Math.min(maxForward, longitudinal);
-      } else {
-        longitudinal = Math.max(-REVERSE_MAX_SPEED, longitudinal);
-      }
-
-      // Keep a world-space lateral component. Low grip on the handbrake lets
-      // the car rotate underneath its momentum instead of snapping to forward.
-      lateral *= Math.exp(-(flying ? 0.12 : handbrake ? 0.65 : 3.8) * d);
-      velocity.copy(forward).multiplyScalar(longitudinal).addScaledVector(right, lateral);
-
-      const speedLimit = longitudinal < 0 ? REVERSE_MAX_SPEED : maxForward;
-      const totalSpeed = velocity.length();
-
-      if (totalSpeed > speedLimit) {
-        const easedLimit =
-          boosting || rushing ? speedLimit : Math.max(speedLimit, totalSpeed - 9 * d);
-
-        velocity.setLength(easedLimit);
+        velocity.multiplyScalar(Math.exp(-0.15 * d));
       }
 
       if (boosting) {
@@ -661,12 +595,7 @@ export function useOwnCarController({
         );
       }
 
-      const collide = (nx: number, nz: number, other?: Velocity) => {
-        cabVelocity.vx = velocity.x;
-        cabVelocity.vz = velocity.y;
-        const speed = resolveHit(cabVelocity, nx, nz, other);
-        velocity.set(cabVelocity.vx, cabVelocity.vz);
-
+      const onImpact = (nx: number, nz: number, speed: number, traffic = false) => {
         if (speed < 2) {
           return 0;
         }
@@ -674,11 +603,11 @@ export function useOwnCarController({
         const side = nx * right.x + nz * right.y;
         const nose = nx * forward.x + nz * forward.y;
         const force = Math.min(1, speed / 30);
-        handling.spin = THREE.MathUtils.clamp(handling.spin - side * nose * force * 4, -2.6, 2.6);
+        physics.turnOnImpact(-side * nose * force * 8);
         handling.roll = side * force * 0.22;
         handling.pitch = -nose * force * 0.18;
-        suspensionSpeed.current = -force * 1.6;
-        const reach = other ? 1.45 : 1.12;
+        physics.compress(force * 1.6);
+        const reach = traffic ? 1.45 : 1.12;
         reportImpact(
           ownPose.x - nx * reach,
           ownPose.y - 0.16,
@@ -706,44 +635,23 @@ export function useOwnCarController({
         return force;
       };
 
-      const travelX = safeTravel(
-        city,
-        ownPose.x,
-        ownPose.z,
-        velocity.x * d,
-        0,
+      const body = physics.step(
+        ownPose,
+        velocity,
         surface.current,
-        !airborne.current,
+        vertical.current,
+        flying,
+        d,
+        onImpact,
+        input,
       );
 
-      ownPose.x += velocity.x * d * travelX;
+      const speedLimit = velocity.dot(forward) < 0 ? REVERSE_MAX_SPEED : maxForward;
 
-      if (travelX < 1) {
-        collide(-Math.sign(velocity.x), 0);
-      }
+      const easedLimit =
+        boosting || rushing ? speedLimit : Math.max(speedLimit, speedBeforeSteer - 9 * d);
 
-      const travelZ = safeTravel(
-        city,
-        ownPose.x,
-        ownPose.z,
-        0,
-        velocity.y * d,
-        surface.current,
-        !airborne.current,
-      );
-
-      ownPose.z += velocity.y * d * travelZ;
-
-      if (travelZ < 1) {
-        collide(0, -Math.sign(velocity.y));
-      }
-
-      if (
-        blocked(city, ownPose.x, ownPose.z, surface.current) &&
-        unstick(city, ownPose, surface.current, 14 * d)
-      ) {
-        velocity.multiplyScalar(0.4);
-      }
+      velocity.clampLength(0, easedLimit);
 
       // A close traffic pass pays only after the player exits cleanly. Contact
       // still shoves the taxi and invalidates that pass.
@@ -777,7 +685,13 @@ export function useOwnCarController({
             continue;
           }
 
-          const trafficPass = updateNearMissPass(existingPass, dx, dz, velocity.length());
+          const trafficPass = updateNearMissPass(
+            existingPass,
+            dx,
+            dz,
+            velocity.length(),
+            physics.traffic.hits.has(index),
+          );
 
           if (!trafficPass.tracker.pass && distance > NEAR_MISS_EXIT_RADIUS + MAX_TRAFFIC_SWEEP) {
             nearMisses.current.delete(index);
@@ -788,39 +702,6 @@ export function useOwnCarController({
           if (trafficPass.awarded) {
             nearMissAwards++;
           }
-
-          if (!trafficPass.contacted) {
-            continue;
-          }
-
-          const motion = trafficMotion[index];
-
-          const { nx, nz } = trafficContact(
-            existingPass,
-            dx,
-            dz,
-            velocity.x - motion.vx,
-            velocity.y - motion.vz,
-          );
-
-          const force = collide(nx, nz, motion);
-
-          if (force > 0) {
-            const side = nx * Math.cos(car.yaw) - nz * Math.sin(car.yaw);
-            motion.spin = THREE.MathUtils.clamp(motion.spin - side * force * 4, -5, 5);
-          }
-
-          // Resolve on the entry side even when a fast sweep crossed the center.
-          const push = Math.max(0, TRAFFIC_CONTACT_RADIUS - dx * nx - dz * nz);
-          const pushX = nx * push;
-          const pushZ = nz * push;
-
-          ownPose.x +=
-            pushX *
-            safeTravel(city, ownPose.x, ownPose.z, pushX, 0, surface.current, !airborne.current);
-          ownPose.z +=
-            pushZ *
-            safeTravel(city, ownPose.x, ownPose.z, 0, pushZ, surface.current, !airborne.current);
         }
       } else {
         nearMisses.current.clear();
@@ -854,8 +735,10 @@ export function useOwnCarController({
         ) {
           const heading = forward.set(Math.sin(ownPose.yaw), Math.cos(ownPose.yaw));
           const along = velocity.dot(heading);
-          velocity.addScaledVector(
-            heading,
+          physics.boost(
+            velocity,
+            heading.x,
+            heading.y,
             Math.max(0, Math.min(slingshot.impulse, slingshot.maxSpeed - along)),
           );
           rush.current = {
@@ -904,8 +787,7 @@ export function useOwnCarController({
 
           const along = velocity.x * sin + velocity.y * cos;
           const impulse = Math.max(0, Math.min(BOOST_PAD_IMPULSE, BOOST_PAD_MAX_SPEED - along));
-          velocity.setX(velocity.x + sin * impulse);
-          velocity.setY(velocity.y + cos * impulse);
+          physics.boost(velocity, sin, cos, impulse);
 
           if (velocity.length() > BOOST_PAD_MAX_SPEED) {
             velocity.setLength(BOOST_PAD_MAX_SPEED);
@@ -916,8 +798,7 @@ export function useOwnCarController({
       }
 
       // Vertical pass: ride the surface, launch off a lip, fall off an edge, land.
-      const structure = groundHeightAt(
-        city,
+      const structure = physics.groundHeight(
         ownPose.x,
         ownPose.z,
         surface.current,
@@ -937,14 +818,14 @@ export function useOwnCarController({
 
       if (airborne.current) {
         const previousHeight = surface.current;
-        vertical.current -= GRAVITY * d;
-        surface.current += vertical.current * d;
+        vertical.current = body.velocity.y;
+        surface.current = body.position.y;
         drivingTelemetry.airTime += d;
 
         if (crossesLanding(previousHeight, surface.current, ground, vertical.current)) {
           const drop = -vertical.current;
           reportImpact(ownPose.x, ground, ownPose.z, 0, 0, drop, true);
-          suspensionSpeed.current = -Math.min(2.8, drop * 0.15);
+          physics.compress(Math.min(2.8, drop * 0.15));
           surface.current = ground;
           airborne.current = false;
           vertical.current = 0;
@@ -1031,7 +912,7 @@ export function useOwnCarController({
             const jolt = (Math.min(1, velocity.length() / 20) * Math.abs(rise)) / WALK_HEIGHT;
             drivingTelemetry.impactPulse = Math.max(drivingTelemetry.impactPulse, jolt * 0.65);
             velocity.multiplyScalar(rise > 0 ? 1 - jolt * 0.065 : 1);
-            suspensionSpeed.current -= Math.sign(rise) * jolt * 2.5;
+            physics.compress(Math.sign(rise) * jolt * 2.5);
           }
 
           if (onPavement) {
@@ -1101,8 +982,8 @@ export function useOwnCarController({
         ? -THREE.MathUtils.clamp(vertical.current / 30, -0.4, 0.4)
         : support.x -
           Math.atan2(
-            groundHeightAt(city, aheadX, aheadZ, surface.current) -
-              groundHeightAt(city, 2 * ownPose.x - aheadX, 2 * ownPose.z - aheadZ, surface.current),
+            physics.groundHeight(aheadX, aheadZ, surface.current) -
+              physics.groundHeight(2 * ownPose.x - aheadX, 2 * ownPose.z - aheadZ, surface.current),
             5.2,
           );
 
@@ -1172,8 +1053,10 @@ export function useOwnCarController({
             maxSpeed: reward.maxSpeed,
             tier: reward.tier,
           };
-          velocity.addScaledVector(
-            forward,
+          physics.boost(
+            velocity,
+            forward.x,
+            forward.y,
             Math.max(0, Math.min(reward.impulse, reward.maxSpeed - finalLongitudinal)),
           );
           drivingTelemetry.driftScore += reward.score;
@@ -1222,6 +1105,7 @@ export function useOwnCarController({
       wheelDrive.speed = finalLongitudinal;
     } else {
       velocity.set(0, 0);
+      vectors.current.physics.reset();
       wheelDrive.speed = 0;
       hopBuffer.current = 0;
       driftGrace.current = 0;
@@ -1300,21 +1184,9 @@ export function useOwnCarController({
         );
       }
 
-      // Damped spring for landing compression and rebound at raised curbs.
-      const travel = airborne.current ? 0.038 : 0;
-      const steps = Math.ceil(d * 120);
-
-      for (let i = 0; i < steps; i++) {
-        const step = d / steps;
-        suspensionSpeed.current +=
-          ((travel - wheelDrive.heave) * 315 - 15 * suspensionSpeed.current) * step;
-        wheelDrive.heave = THREE.MathUtils.clamp(
-          wheelDrive.heave + suspensionSpeed.current * step,
-          -0.105,
-          0.075,
-        );
-      }
-
+      wheelDrive.heave = airborne.current ? 0.038 : vectors.current.physics.heave;
+      wheelDrive.steering = vectors.current.physics.steering;
+      wheelDrive.angles.set(vectors.current.physics.wheelAngles);
       visual.current.position.y = wheelDrive.heave;
     }
 

@@ -1,7 +1,8 @@
 import { useFrame } from "@react-three/fiber";
-import { ownPose, drivingRequests, reportImpact, cabVelocity } from "../driving-state";
-import { CAR_ORIGIN_HEIGHT } from "../../../shared/vehicle";
-import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import { ownPose } from "../driving-state";
+import { PhysicsWorld, createStreetProp } from "../street-physics";
+import type { RigidBody, World } from "@dimforge/rapier3d-compat";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
 import {
   BLOCK_SIZE,
@@ -16,7 +17,7 @@ import {
   type Pos2,
 } from "../../../shared/city";
 import { mulberry32 } from "../../../shared/rng";
-import { CROSSING_CENTER, CROSSING_WIDTH, WALK_HEIGHT, sidewalkHeight } from "./sidewalk";
+import { CROSSING_CENTER, CROSSING_WIDTH, WALK_HEIGHT } from "./sidewalk";
 import { makeFestivalBanner, makeStreetSigns } from "../textures";
 import { useStreetPropAssets } from "../model-assets";
 import { PROP_DRAW_DISTANCE, TREE_DRAW_DISTANCE, useInstances, type Instance } from "./instances";
@@ -433,110 +434,103 @@ interface StreetFurnitureProps {
   seed: number;
 }
 
-interface PropMotion {
-  launch: Float64Array;
-  bearing: Float32Array;
-  speed: Float32Array;
-  transform: THREE.Object3D;
-}
+type PropBody = { body: RigidBody; world: World; since: number };
 
-/** Keep impact motion keyed to the original prop even when distance culling repacks the mesh. */
+/** Bodies are keyed to the original instance, independent of draw-distance packing. */
 function useBreakawayProps(
   ref: RefObject<THREE.InstancedMesh | null>,
   items: Instance[],
-  radius: number,
+  geometry: THREE.BufferGeometry,
 ) {
-  const motion = useRef<PropMotion | null>(null);
+  const shared = useContext(PhysicsWorld);
+  const packed = useInstances(ref, items, PROP_DRAW_DISTANCE, true);
+
+  const bodiesRef = useRef(new Map<number, PropBody>());
+  const transformRef = useRef<THREE.Object3D | null>(null);
+
+  const size = useMemo(() => {
+    geometry.computeBoundingBox();
+
+    return geometry.boundingBox?.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+  }, [geometry]);
 
   useLayoutEffect(() => {
-    motion.current = {
-      launch: new Float64Array(items.length).fill(-1),
-      bearing: new Float32Array(items.length),
-      speed: new Float32Array(items.length),
-      transform: new THREE.Object3D(),
-    };
-  }, [items]);
+    // A replacement city may have already freed this batch's Rapier world.
+    const currentWorld = () => shared?.current;
+    const bodies = bodiesRef.current;
+    transformRef.current = new THREE.Object3D();
 
-  const packed = useInstances(ref, items, PROP_DRAW_DISTANCE, true);
+    return () => {
+      for (const entry of bodies.values()) {
+        if (currentWorld() === entry.world) {
+          entry.world.removeRigidBody(entry.body);
+        }
+      }
+
+      bodies.clear();
+    };
+  }, [shared, items]);
 
   useFrame(({ clock }) => {
     const mesh = ref.current;
     const slots = packed.current;
+    const world = shared?.current;
+    const bodies = bodiesRef.current;
+    const transform = transformRef.current;
 
-    if (!mesh || !slots || !motion.current) {
+    if (!world || !mesh || !slots || !size || !transform) {
       return;
     }
 
-    const { transform, launch, bearing, speed } = motion.current;
-    const sin = Math.sin(ownPose.yaw);
-    const cos = Math.cos(ownPose.yaw);
-    const now = clock.elapsedTime;
-
     for (let i = 0; i < items.length; i++) {
-      const slot = slots[i];
+      const {
+        pos: [x, y, z],
+        rotY = 0,
+      } = items[i];
 
-      if (slot < 0) {
-        continue;
+      const distance = (x - ownPose.x) ** 2 + (z - ownPose.z) ** 2;
+      let entry = bodies.get(i);
+
+      if (entry && entry.world !== world) {
+        bodies.delete(i);
+        entry = undefined;
       }
 
-      const prop = items[i];
-      const [x, y, z] = prop.pos;
-      const dx = x - ownPose.x;
-      const dz = z - ownPose.z;
-
-      if (launch[i] < 0) {
-        if (
-          ownPose.speed < 1 ||
-          ownPose.y > CAR_ORIGIN_HEIGHT + y + 0.85 ||
-          Math.abs(dx * cos - dz * sin) > 1.24 + radius ||
-          Math.abs(dx * sin + dz * cos) > 2.55 + radius
-        ) {
+      if (!entry) {
+        if (distance > 20 * 20) {
           continue;
         }
 
-        launch[i] = now;
-        bearing[i] = Math.atan2(cabVelocity.vx + dx * 2, cabVelocity.vz + dz * 2);
-        speed[i] = Math.min(12, 3 + ownPose.speed * 0.28);
-        drivingRequests.propDrag = Math.min(0.22, drivingRequests.propDrag + 0.045);
-        reportImpact(
-          x,
-          y + 0.6,
-          z,
-          -Math.sin(bearing[i]),
-          -Math.cos(bearing[i]),
-          ownPose.speed * 0.48,
-        );
+        entry = {
+          world,
+          body: createStreetProp(world, x, y, z, rotY, size.x, size.y, size.z),
+          since: clock.elapsedTime,
+        };
+        bodies.set(i, entry);
       }
 
-      const elapsed = now - launch[i];
+      const slot = slots[i];
 
-      if (elapsed > 6 && dx * dx + dz * dz > 45 * 45) {
-        launch[i] = -1;
+      if (distance > 45 * 45 && clock.elapsedTime - entry.since > 6) {
+        world.removeRigidBody(entry.body);
+        bodies.delete(i);
         transform.position.set(x, y, z);
-        transform.rotation.set(0, prop.rotY ?? 0, 0);
+        transform.rotation.set(0, rotY, 0);
       } else {
-        const time = Math.min(1, elapsed);
-        const travel = time * (1.4 - 0.6 * time) * speed[i];
-        const px = x + Math.sin(bearing[i]) * travel;
-        const pz = z + Math.cos(bearing[i]) * travel;
-        const bounce = 4 * time * (1 - time) * speed[i] * 0.24;
-        const angle = Math.PI * 2.5 * time;
-        transform.position.set(
-          px,
-          sidewalkHeight(px, pz) + bounce + radius * 0.65 * Math.abs(Math.sin(angle)),
-          pz,
-        );
-        transform.rotation.set(
-          angle,
-          (prop.rotY ?? 0) + time * (bearing[i] - (prop.rotY ?? 0)),
-          0,
-          "YXZ",
-        );
+        if (slot < 0) {
+          continue;
+        }
+
+        entry.body.translation(transform.position);
+        entry.body.rotation(transform.quaternion);
+        transform.translateY(-size.y);
       }
 
-      transform.updateMatrix();
-      mesh.setMatrixAt(slot, transform.matrix);
-      mesh.instanceMatrix.needsUpdate = true;
+      if (slot >= 0) {
+        transform.updateMatrix();
+        mesh.setMatrixAt(slot, transform.matrix);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
     }
   });
 }
@@ -603,9 +597,9 @@ export function StreetFurniture({ city, seed }: StreetFurnitureProps) {
   const binMesh = useRef<THREE.InstancedMesh>(null);
   const benchMesh = useRef<THREE.InstancedMesh>(null);
 
-  useBreakawayProps(hydrantMesh, hydrantInstances, 0.28);
-  useBreakawayProps(binMesh, binInstances, 0.4);
-  useBreakawayProps(benchMesh, benchInstances, 0.8);
+  useBreakawayProps(hydrantMesh, hydrantInstances, hydrantGeometry);
+  useBreakawayProps(binMesh, binInstances, binGeometry);
+  useBreakawayProps(benchMesh, benchInstances, benchGeometry);
 
   return (
     <>

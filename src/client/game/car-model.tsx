@@ -101,8 +101,7 @@ interface WheelProps {
   position: Vec3;
   tyre: THREE.BufferGeometry;
   rim: THREE.BufferGeometry;
-  radius: number;
-  steerable: boolean;
+  index: number;
 }
 
 function WheelMeshes({ tyre, rim }: Pick<WheelProps, "tyre" | "rim">) {
@@ -114,24 +113,20 @@ function WheelMeshes({ tyre, rim }: Pick<WheelProps, "tyre" | "rim">) {
   );
 }
 
-function AnimatedWheel({ position, tyre, rim, radius, steerable }: WheelProps) {
+function AnimatedWheel({ position, tyre, rim, index }: WheelProps) {
   const steering = useRef<THREE.Group>(null);
   const spin = useRef<THREE.Group>(null);
-  useFrame((_, dt) => {
+  useFrame(() => {
     if (spin.current) {
-      spin.current.rotation.x -= (wheelDrive.speed / radius) * dt;
+      spin.current.rotation.x = -wheelDrive.angles[index];
     }
 
     if (steering.current) {
       steering.current.position.y = position[1] - wheelDrive.heave;
     }
 
-    if (steerable && steering.current) {
-      steering.current.rotation.y = THREE.MathUtils.lerp(
-        steering.current.rotation.y,
-        drivingTelemetry.steer * 0.46,
-        Math.min(1, dt * 14),
-      );
+    if (index < 2 && steering.current) {
+      steering.current.rotation.y = wheelDrive.steering;
     }
   });
 
@@ -222,8 +217,7 @@ export function CarModel({
               position,
               tyre: geometry.wheel,
               rim: geometry.rim,
-              radius: spec.wheelRadius,
-              steerable: index < 2,
+              index,
             };
 
             const wheelKey = `${position[0]}:${position[2]}`;
