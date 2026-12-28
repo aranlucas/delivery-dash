@@ -23,6 +23,8 @@ Choose a mode, then **Copy invite link** in the lobby to share your room. Drive 
 | **F2**    | Open the garage                                      |
 | **C**     | Watch or exit the latest crash replay                |
 
+Turn on **Reduce Motion** in your system settings to keep the horizon level and disable camera shake and speed zoom. Crash replays follow the taxi from a fixed angle. Changes take effect while you drive.
+
 In every mode, adjust power, tire grip, springs, gravity and rebound while you drive. Select a sky or let the city cycle through daylight, sunset, night and a storm. Rain reduces grip. Weather and tuning are local to each driver. **Restore Stock** resets the controls. Hard crashes save a short slow-motion clip of your taxi and nearby traffic for the current session. Watching a replay stops your car while the race continues. **R** also replaces a lost roof sign.
 
 Checkpoint Sprint uses a new course each day at midnight UTC and replays your best run as a ghost. Best times stay in your browser.

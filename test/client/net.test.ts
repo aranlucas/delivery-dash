@@ -4,20 +4,6 @@ import { close, connect, rejoin } from "@/client/net.ts";
 import { useGameStore } from "@/client/store.ts";
 import { joinSchema } from "@/shared/wire-schema.ts";
 
-class FakeSocket extends EventTarget {
-  static readonly OPEN = 1;
-  readonly readyState = FakeSocket.OPEN;
-  readonly sent: string[] = [];
-
-  send(data: string) {
-    this.sent.push(data);
-  }
-
-  close() {
-    this.dispatchEvent(new Event("close"));
-  }
-}
-
 afterEach(() => {
   close();
   useGameStore.getState().reset();
@@ -26,16 +12,28 @@ afterEach(() => {
 
 function reconnect(invite?: boolean) {
   const sockets: FakeSocket[] = [];
+
+  class FakeSocket extends EventTarget {
+    static readonly OPEN = 1;
+    readonly readyState = FakeSocket.OPEN;
+    readonly sent: string[] = [];
+
+    constructor() {
+      super();
+      sockets.push(this);
+    }
+
+    send(data: string) {
+      this.sent.push(data);
+    }
+
+    close() {
+      this.dispatchEvent(new Event("close"));
+    }
+  }
+
   vi.stubGlobal("location", new URL("https://race.test"));
-  vi.stubGlobal(
-    "WebSocket",
-    class extends FakeSocket {
-      constructor() {
-        super();
-        sockets.push(this);
-      }
-    },
-  );
+  vi.stubGlobal("WebSocket", FakeSocket);
 
   connect("ABCD", "Ana", { mode: "delivery", invite });
   const [first] = sockets;
