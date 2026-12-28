@@ -2,7 +2,7 @@
   "extends": ["./tsconfig.node.json", "./tsconfig.test-paths.json"],
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.test.tsbuildinfo",
-    "lib": ["ES2023"]
+    "jsx": "react-jsx"
   },
   "include": [
     "test/**/*.test.ts",
@@ -19,6 +19,7 @@
     "src/client/game/pedestrians.ts",
     "src/client/game/street-route.ts",
     "src/client/game/car-recovery.ts",
+    "src/client/game/chase-camera.tsx",
     "src/client/game/car-physics.ts",
     "src/client/game/street-physics.ts",
     "src/client/game/car-geometry.ts",

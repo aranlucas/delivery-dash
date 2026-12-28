@@ -1,7 +1,7 @@
 import { replay } from "./drive-lab";
 import { BOOST_MAX_SPEED } from "../../shared/vehicle";
 import { useFrame } from "@react-three/fiber";
-import { useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { queryRange, type SpatialGrid } from "../../shared/collision";
 import type { Ramp } from "../../shared/city";
@@ -19,6 +19,8 @@ interface ChaseCameraProps {
   ramps: Ramp[];
 }
 
+const BASE_FOV = 58;
+const CHASE_NEAR = 0.35;
 const desired = new THREE.Vector3();
 
 const look = new THREE.Vector3();
@@ -73,6 +75,8 @@ function obstructed(x: number, y: number, z: number, grid: SpatialGrid, ramps: R
 }
 
 export function ChaseCamera({ grid, ramps }: ChaseCameraProps) {
+  const reducedMotion = useRef(false);
+  const replayOffset = useMemo(() => new THREE.Vector3(), []);
   const cameraYaw = useRef(ownPose.yaw);
   const roll = useRef(0);
   const previousX = useRef(ownPose.x);
@@ -80,15 +84,46 @@ export function ChaseCamera({ grid, ramps }: ChaseCameraProps) {
   const recoverySequence = useRef(drivingTelemetry.recoverySequence);
   const initialized = useRef(false);
 
+  useLayoutEffect(() => {
+    const query = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
+
+    if (!query) {
+      return;
+    }
+
+    const sync = () => {
+      reducedMotion.current = query.matches;
+    };
+
+    sync();
+    query.addEventListener("change", sync);
+
+    return () => query.removeEventListener("change", sync);
+  }, []);
+
   useFrame(({ clock, camera }, dt) => {
+    const steady = reducedMotion.current;
+
+    if (
+      steady &&
+      camera instanceof THREE.PerspectiveCamera &&
+      (camera.fov !== BASE_FOV || camera.near !== CHASE_NEAR)
+    ) {
+      camera.fov = BASE_FOV;
+      camera.near = CHASE_NEAR;
+      camera.updateProjectionMatrix();
+    }
+
     if (replay.active) {
       const p = replay.view.pose;
-      const angle = p.yaw + 0.45 + replay.view.time * 0.62;
-      camera.position.set(
-        p.x - 9 * Math.sin(angle),
-        p.y + 3 + replay.view.time,
-        p.z - 9 * Math.cos(angle),
-      );
+
+      // Hold the viewing angle through a crash, even when the recorded car spins.
+      if (!steady || replayOffset.lengthSq() === 0) {
+        const angle = p.yaw + 0.45 + replay.view.time * 0.62;
+        replayOffset.set(-9 * Math.sin(angle), 3 + replay.view.time, -9 * Math.cos(angle));
+      }
+
+      camera.position.copy(replayOffset).add(p);
       look.set(p.x, p.y + 0.4, p.z);
 
       for (let i = 1; i <= 20; i++) {
@@ -115,6 +150,7 @@ export function ChaseCamera({ grid, ramps }: ChaseCameraProps) {
     initialized.current = true;
 
     if (recovered) {
+      replayOffset.set(0, 0, 0);
       recoverySequence.current = drivingTelemetry.recoverySequence;
       cameraYaw.current = ownPose.yaw;
       roll.current = 0;
@@ -124,9 +160,10 @@ export function ChaseCamera({ grid, ramps }: ChaseCameraProps) {
     const yawLag = 1 - Math.exp(-d * (4.2 + speedRatio * 1.8));
     cameraYaw.current += shortestAngle(cameraYaw.current, ownPose.yaw) * yawLag;
 
-    const distance = 7.95 + speedRatio * 0.35;
+    const pullback = steady ? 0 : speedRatio;
+    const distance = 7.95 + pullback * 0.35;
     // Airborne the camera hangs back and higher so the landing stays in frame.
-    const height = ownPose.y + 2.68 + speedRatio * 0.37 + (drivingTelemetry.airborne ? 1.4 : 0);
+    const height = ownPose.y + 2.68 + pullback * 0.37 + (drivingTelemetry.airborne ? 1.4 : 0);
     desired.set(
       ownPose.x - Math.sin(cameraYaw.current) * distance,
       height,
@@ -161,7 +198,7 @@ export function ChaseCamera({ grid, ramps }: ChaseCameraProps) {
       );
     }
 
-    const shake = drivingTelemetry.impactPulse * 0.2;
+    const shake = steady ? 0 : drivingTelemetry.impactPulse * 0.2;
 
     if (shake > 0.001) {
       desired.x += Math.sin(clock.elapsedTime * 67) * shake;
@@ -197,6 +234,13 @@ export function ChaseCamera({ grid, ramps }: ChaseCameraProps) {
     );
     camera.lookAt(look);
     cameraPose.yaw = Math.atan2(look.x - camera.position.x, look.z - camera.position.z);
+
+    if (steady) {
+      roll.current = 0;
+
+      return;
+    }
+
     const targetRoll = -drivingTelemetry.steer * (drivingTelemetry.drifting ? 0.065 : 0.032);
     roll.current = THREE.MathUtils.lerp(roll.current, targetRoll, 1 - Math.exp(-d * 6));
     // lookAt writes the complete camera quaternion. Overwriting its Euler Z component can turn
@@ -210,11 +254,13 @@ export function ChaseCamera({ grid, ramps }: ChaseCameraProps) {
     const perspective = camera;
 
     if (recovered) {
-      perspective.near = 0.35;
+      perspective.near = CHASE_NEAR;
     }
 
     const targetFov =
-      58 + speedRatio * 9 + (drivingTelemetry.boosting || drivingTelemetry.padPulse > 0 ? 4 : 0);
+      BASE_FOV +
+      speedRatio * 9 +
+      (drivingTelemetry.boosting || drivingTelemetry.padPulse > 0 ? 4 : 0);
 
     perspective.fov = recovered
       ? targetFov
