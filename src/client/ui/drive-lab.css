@@ -1,0 +1,86 @@
+.drive-lab,
+.crash-stop {
+  position: absolute;
+  z-index: 8;
+  left: 1.6vw;
+  top: 23%;
+  font:
+    800 16px "Barlow Condensed",
+    sans-serif;
+  color: var(--cream);
+}
+.drive-lab button,
+.crash-stop,
+.drive-lab select {
+  background: var(--ink);
+  border: 2px solid var(--cream);
+  box-shadow: 3px 3px var(--ink);
+  color: var(--cream);
+  padding: 5px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+.drive-lab button:hover,
+.drive-lab button[aria-expanded="true"] {
+  background: var(--yellow);
+  color: var(--ink);
+}
+.drive-lab button + button {
+  margin-left: 6px;
+  color: var(--cyan);
+}
+.drive-lab section {
+  background: var(--ink-soft);
+  padding: 14px;
+  border-top: 4px solid var(--yellow);
+  width: min(280px, 92vw);
+  margin-top: 7px;
+  max-height: 58vh;
+  overflow: auto;
+}
+.drive-lab h2 {
+  font:
+    28px Bangers,
+    sans-serif;
+  margin: 0;
+  color: var(--yellow);
+}
+.drive-lab label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 10px 0;
+  gap: 8px;
+}
+.drive-lab input {
+  width: 46%;
+  margin-left: auto;
+  accent-color: var(--yellow);
+}
+.drive-lab output {
+  color: var(--cyan);
+  width: 32px;
+}
+.crash-stop {
+  left: 50%;
+  transform: translateX(-50%);
+  top: 15%;
+  color: var(--yellow);
+}
+.replay-bars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-block: 7vh solid #101419;
+  display: flex;
+  align-items: end;
+  justify-content: end;
+}
+.replay-bars strong {
+  font:
+    italic 27px Bangers,
+    sans-serif;
+  color: var(--yellow);
+  padding: 0 20px;
+  transform: translateY(100%);
+}

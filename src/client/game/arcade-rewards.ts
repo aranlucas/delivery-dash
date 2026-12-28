@@ -125,6 +125,7 @@ export function updateNearMissPass(
   relativeX: number,
   relativeZ: number,
   speed: number,
+  solverContact = false,
 ): NearMissUpdate {
   const distance = Math.hypot(relativeX, relativeZ);
 
@@ -146,7 +147,7 @@ export function updateNearMissPass(
     !tracker ||
     Math.hypot(relativeX - tracker.previousX, relativeZ - tracker.previousZ) > MAX_TRAFFIC_SWEEP
   ) {
-    const contacted = distance <= TRAFFIC_CONTACT_RADIUS;
+    const contacted = solverContact || distance <= TRAFFIC_CONTACT_RADIUS;
 
     const nextTracker: NearMissTracker = { ...nextPosition };
 
@@ -168,7 +169,7 @@ export function updateNearMissPass(
     relativeZ,
   );
 
-  const contacted = sweep.distance <= TRAFFIC_CONTACT_RADIUS;
+  const contacted = solverContact || sweep.distance <= TRAFFIC_CONTACT_RADIUS;
   const closest = Math.min(tracker.pass?.closest ?? Infinity, sweep.distance, distance);
   const speedAtClosest = tracker.previousSpeed + (speed - tracker.previousSpeed) * sweep.progress;
 

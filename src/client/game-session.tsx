@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { generateCity, generateOrders } from "../shared/city";
 import { courseKey } from "../shared/game-modes";
 import { ArcadeAudio } from "./game/arcade-audio";
+import { DriveLab } from "./ui/drive-lab";
 import { Game } from "./game/game";
 import { useGameStore } from "./store";
 import { Countdown, HUD, Lobby, WinnerScreen } from "./ui/overlays";
@@ -40,6 +41,7 @@ export default function GameSession() {
       <CityViewOverlay />
       {phase === "countdown" || phase === "racing" ? <Countdown /> : null}
       {phase === "finished" ? <WinnerScreen /> : null}
+      <DriveLab />
       <PerfOverlay />
     </div>
   );

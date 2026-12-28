@@ -17,12 +17,12 @@ export const cameraPose = { yaw: 0 };
 export const cabVelocity = { vx: 0, vz: 0 };
 
 /** Wheels counter the sprung body motion, keeping tyre contact at road height. */
-export const wheelDrive = { speed: 0, heave: 0 };
+export const wheelDrive = { speed: 0, heave: 0, steering: 0, angles: new Float32Array(4) };
 
 export const RECOVERY_SECONDS = 1.6;
 
 /** UI and keyboard share one request; the frame loop owns the actual recovery. */
-export const drivingRequests = { recovery: 0, propDrag: 0 };
+export const drivingRequests = { recovery: 0 };
 
 export const requestCarRecovery = () => {
   drivingRequests.recovery++;
@@ -95,7 +95,6 @@ const initialTelemetry: DrivingTelemetry = {
 export const drivingTelemetry: DrivingTelemetry = { ...initialTelemetry };
 
 export function resetTelemetry() {
-  drivingRequests.propDrag = 0;
   const { rewardSequence, recoverySequence } = drivingTelemetry;
   Object.assign(drivingTelemetry, initialTelemetry, { rewardSequence, recoverySequence });
 }

@@ -3,6 +3,8 @@ import { useLayoutEffect, useRef } from "react";
 import { DepthTexture, Vector2 } from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
+import { drivingTelemetry } from "./driving-state";
+import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
@@ -18,6 +20,7 @@ export function CityLighting({ ambientOcclusion }: CityLightingProps) {
   const camera = useThree((state) => state.camera);
   const size = useThree((state) => state.size);
   const dpr = useThree((state) => state.viewport.dpr);
+  const warp = useRef<ShaderPass | null>(null);
   const composer = useRef<EffectComposer | null>(null);
 
   useLayoutEffect(() => {
@@ -44,6 +47,19 @@ export function CityLighting({ ambientOcclusion }: CityLightingProps) {
     }
 
     pipeline.addPass(bloom);
+
+    const boost = new ShaderPass({
+      uniforms: { tDiffuse: { value: null }, amount: { value: 0 } },
+      vertexShader:
+        "varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float amount; varying vec2 v;
+ void main(){vec2 d=v-.5;vec2 bend=amount*d*dot(d,d);gl_FragColor=texture2D(tDiffuse,v-bend);
+ gl_FragColor.r=texture2D(tDiffuse,v-bend*.65).r;gl_FragColor.b=texture2D(tDiffuse,v-bend*1.35).b;}`,
+    });
+
+    warp.current = boost;
+    boost.enabled = false;
+    pipeline.addPass(boost);
     const output = new OutputPass();
     // Swaps must stay even so every frame draws the scene into the multisampled buffer.
     // GTAO and Output each swap once; without GTAO, Output must not swap either.
@@ -56,6 +72,7 @@ export function CityLighting({ ambientOcclusion }: CityLightingProps) {
 
     return () => {
       info.autoReset = autoReset;
+      warp.current = null;
       composer.current = null;
 
       for (const pass of pipeline.passes) {
@@ -76,6 +93,20 @@ export function CityLighting({ ambientOcclusion }: CityLightingProps) {
 
   useFrame((_, delta) => {
     if (composer.current) {
+      if (warp.current) {
+        const pass = warp.current;
+        const strength = pass.uniforms.amount;
+        strength.value +=
+          ((drivingTelemetry.boosting ? 0.09 : 0) - strength.value) * Math.min(1, delta * 9);
+        pass.enabled = strength.value > 0.001;
+        const passes = composer.current.passes;
+        const output = passes.at(-1);
+
+        if (output) {
+          output.needsSwap = ambientOcclusion !== pass.enabled;
+        }
+      }
+
       gl.info.reset();
       composer.current.render(delta);
     } else {

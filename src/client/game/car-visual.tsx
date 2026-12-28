@@ -2,7 +2,7 @@ import { Billboard, RoundedBox, Text } from "@react-three/drei";
 import { Suspense } from "react";
 import { CarModel, type CarLod } from "./car-model";
 import type { CarKind } from "./car-geometry";
-import { BoostFlames, DriftSmoke, RushTrails } from "./car-effects";
+import { BoostFlames, RushTrails } from "./car-effects";
 
 // Mount the parcel on the boot, or on the roof where a hatch, wing or cargo bay occupies it.
 type ParcelPosition = [number, number, number];
@@ -57,7 +57,6 @@ export const CarVisual = ({
         <>
           <BoostFlames />
           <RushTrails />
-          <DriftSmoke />
         </>
       ) : null}
       {name && lod !== "distant" ? (

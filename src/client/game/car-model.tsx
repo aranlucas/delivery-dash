@@ -1,8 +1,11 @@
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { useContext, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { CAR_SPECS, wheelPositions, type CarKind } from "./car-geometry";
-import { drivingTelemetry, wheelDrive } from "./driving-state";
+import { replay, signPose } from "./drive-lab";
+import { PhysicsWorld, createStreetProp } from "./street-physics";
+import type { RigidBody, World } from "@dimforge/rapier3d-compat";
+import { impact, cabVelocity, ownPose, drivingTelemetry, wheelDrive } from "./driving-state";
 import { useVehicleAsset } from "./model-assets";
 
 export type CarLod = "full" | "merged" | "distant";
@@ -97,12 +100,127 @@ const topperMaterial = new THREE.MeshStandardMaterial({
   emissiveIntensity: 0.48,
 });
 
+interface LooseSign {
+  world: World;
+  body: RigidBody;
+  recovery: number;
+}
+
+interface TaxiSignProps {
+  geometry: THREE.BufferGeometry;
+}
+
+function TaxiSign({ geometry }: TaxiSignProps) {
+  const worldRef = useContext(PhysicsWorld);
+  const mesh = useRef<THREE.Mesh>(null);
+  const detached = useRef<LooseSign | null>(null);
+  const last = useRef(impact.sequence);
+
+  const center = useMemo(() => {
+    geometry.computeBoundingBox();
+
+    return geometry.boundingBox?.getCenter(new THREE.Vector3()) ?? new THREE.Vector3();
+  }, [geometry]);
+
+  const temp = useMemo(() => new THREE.Object3D(), []);
+  useFrame(() => {
+    const sign = mesh.current;
+    const world = worldRef?.current;
+
+    if (!sign?.parent || !world) {
+      return;
+    }
+
+    const loose = detached.current;
+
+    if (loose && (loose.world !== world || loose.recovery !== drivingTelemetry.recoverySequence)) {
+      if (loose.world === world) {
+        world.removeRigidBody(loose.body);
+      }
+
+      detached.current = null;
+      sign.position.set(0, 0, 0);
+      sign.quaternion.identity();
+    }
+
+    if (last.current !== impact.sequence) {
+      last.current = impact.sequence;
+
+      if (!detached.current && !impact.landing && impact.strength > 0.8) {
+        const body = createStreetProp(
+          world,
+          ownPose.x,
+          ownPose.y + center.y,
+          ownPose.z,
+          ownPose.yaw,
+          0.56,
+          0.18,
+          0.22,
+        );
+
+        body.setLinvel(
+          {
+            x: cabVelocity.vx * 0.32 + impact.nx * 4,
+            y: 8,
+            z: cabVelocity.vz * 0.32 + impact.nz * 4,
+          },
+          true,
+        );
+        body.setAngvel({ x: 6, y: 4, z: 2 }, true);
+        detached.current = { body, world, recovery: drivingTelemetry.recoverySequence };
+      }
+    }
+
+    const active = detached.current;
+
+    if (replay.active) {
+      const saved = replay.view.sign;
+
+      if (!saved.detached) {
+        sign.position.set(0, 0, 0);
+        sign.quaternion.identity();
+
+        return;
+      }
+
+      temp.position.set(saved.x, saved.y, saved.z);
+      temp.quaternion.set(saved.qx, saved.qy, saved.qz, saved.qw);
+    } else if (active) {
+      active.body.translation(temp.position);
+      active.body.rotation(temp.quaternion);
+      signPose.detached = true;
+      signPose.x = temp.position.x;
+      signPose.y = temp.position.y;
+      signPose.z = temp.position.z;
+      signPose.qx = temp.quaternion.x;
+      signPose.qy = temp.quaternion.y;
+      signPose.qz = temp.quaternion.z;
+      signPose.qw = temp.quaternion.w;
+    } else {
+      signPose.detached = false;
+      sign.position.set(0, 0, 0);
+      sign.quaternion.identity();
+
+      return;
+    }
+
+    temp.updateMatrix();
+    sign.parent.updateWorldMatrix(true, false);
+    sign.matrix.copy(sign.parent.matrixWorld).invert().multiply(temp.matrix);
+    sign.matrix.decompose(sign.position, sign.quaternion, sign.scale);
+    sign.translateX(-center.x);
+    sign.translateY(-center.y);
+    sign.translateZ(-center.z);
+  });
+
+  return <mesh ref={mesh} geometry={geometry} material={topperMaterial} castShadow />;
+}
+
 interface WheelProps {
   position: Vec3;
   tyre: THREE.BufferGeometry;
   rim: THREE.BufferGeometry;
-  radius: number;
-  steerable: boolean;
+  index: number;
 }
 
 function WheelMeshes({ tyre, rim }: Pick<WheelProps, "tyre" | "rim">) {
@@ -114,24 +232,20 @@ function WheelMeshes({ tyre, rim }: Pick<WheelProps, "tyre" | "rim">) {
   );
 }
 
-function AnimatedWheel({ position, tyre, rim, radius, steerable }: WheelProps) {
+function AnimatedWheel({ position, tyre, rim, index }: WheelProps) {
   const steering = useRef<THREE.Group>(null);
   const spin = useRef<THREE.Group>(null);
-  useFrame((_, dt) => {
+  useFrame(() => {
     if (spin.current) {
-      spin.current.rotation.x -= (wheelDrive.speed / radius) * dt;
+      spin.current.rotation.x = -(replay.active ? replay.view.angles : wheelDrive.angles)[index];
     }
 
     if (steering.current) {
       steering.current.position.y = position[1] - wheelDrive.heave;
     }
 
-    if (steerable && steering.current) {
-      steering.current.rotation.y = THREE.MathUtils.lerp(
-        steering.current.rotation.y,
-        drivingTelemetry.steer * 0.46,
-        Math.min(1, dt * 14),
-      );
+    if (index < 2 && steering.current) {
+      steering.current.rotation.y = replay.active ? replay.view.steer : wheelDrive.steering;
     }
   });
 
@@ -214,16 +328,18 @@ export function CarModel({
           <mesh geometry={geometry.trim} material={trimMaterial} receiveShadow />
           <mesh geometry={geometry.headlights} material={headlightMaterial} />
           <RearLamps geometry={geometry.taillights} local={animateWheels} />
-          {kind === "taxi" && (
-            <mesh geometry={geometry.topper} material={topperMaterial} castShadow />
-          )}
+          {kind === "taxi" &&
+            (animateWheels ? (
+              <TaxiSign geometry={geometry.topper} />
+            ) : (
+              <mesh geometry={geometry.topper} material={topperMaterial} castShadow />
+            ))}
           {wheelPositions(spec).map((position, index) => {
             const props: WheelProps = {
               position,
               tyre: geometry.wheel,
               rim: geometry.rim,
-              radius: spec.wheelRadius,
-              steerable: index < 2,
+              index,
             };
 
             const wheelKey = `${position[0]}:${position[2]}`;

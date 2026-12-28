@@ -1,3 +1,4 @@
+import { replay } from "./drive-lab";
 import { BOOST_MAX_SPEED } from "../../shared/vehicle";
 import { useFrame } from "@react-three/fiber";
 import { useRef } from "react";
@@ -80,6 +81,32 @@ export function ChaseCamera({ grid, ramps }: ChaseCameraProps) {
   const initialized = useRef(false);
 
   useFrame(({ clock, camera }, dt) => {
+    if (replay.active) {
+      const p = replay.view.pose;
+      const angle = p.yaw + 0.45 + replay.view.time * 0.62;
+      camera.position.set(
+        p.x - 9 * Math.sin(angle),
+        p.y + 3 + replay.view.time,
+        p.z - 9 * Math.cos(angle),
+      );
+      look.set(p.x, p.y + 0.4, p.z);
+
+      for (let i = 1; i <= 20; i++) {
+        sample.lerpVectors(look, camera.position, i / 20);
+
+        if (obstructed(sample.x, sample.y, sample.z, grid, ramps)) {
+          camera.position.lerp(look, 1 - Math.max(0.15, (i - 2) / 20));
+          camera.position.y = Math.max(camera.position.y, p.y + 3);
+          break;
+        }
+      }
+
+      camera.lookAt(p.x, p.y, p.z);
+      initialized.current = false;
+
+      return;
+    }
+
     const d = Math.min(dt, 0.05);
 
     const recovered =

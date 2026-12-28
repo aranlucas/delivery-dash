@@ -447,13 +447,15 @@ export function groundHeightAt(
   return best;
 }
 
-const SOLID_MARGIN = 2;
+export const SOLID_MARGIN = 2;
+
+export const CAR_BOUNDARY = WORLD_HALF - 5;
 
 const collisionCandidates: number[] = [];
 
 /** True when a car whose wheels sit at `height` cannot occupy this spot. */
 export function blocked(city: City, x: number, z: number, height: number): boolean {
-  if (Math.abs(x) > WORLD_HALF - 5 || Math.abs(z) > WORLD_HALF - 5) {
+  if (Math.abs(x) > CAR_BOUNDARY || Math.abs(z) > CAR_BOUNDARY) {
     return true;
   }
 

@@ -4,6 +4,7 @@ import * as THREE from "three";
 import type { City as CityData } from "../../../shared/city";
 import type { CarKind } from "../car-geometry";
 import { makeFleetGeometry, useVehicleAsset } from "../model-assets";
+import { replay } from "../drive-lab";
 import { trafficCars } from "../traffic";
 import { DRAW_EVERYTHING, drawRadius, shouldRecull } from "./draw-distance";
 
@@ -229,7 +230,7 @@ export function FleetCars({ city }: FleetCarsProps) {
 
       // Moving slots precede parking in each batch, and keep their slot and colour every frame.
       while (movingCount < slots.length && slots[movingCount].moving) {
-        const car = trafficCars[slots[movingCount].index];
+        const car = (replay.active ? replay.view.fleet : trafficCars)[slots[movingCount].index];
 
         if (car) {
           fleet.write(movingCount, car.x, car.z, car.yaw);
