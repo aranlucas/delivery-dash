@@ -12,6 +12,7 @@
     "src/client/game/air-tricks.ts",
     "src/client/game/arcade-rewards.ts",
     "src/client/game/driving-state.ts",
+    "src/client/game/drive-lab.ts",
     "src/client/game/traffic.ts",
     "src/client/game/impacts.ts",
     "src/client/game/ghost-path.ts",

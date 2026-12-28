@@ -1,3 +1,4 @@
+import { replay } from "../game/drive-lab";
 import { BOOST_MAX_SPEED } from "../../shared/vehicle";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DELIVERIES_TO_WIN, type PlayerPub } from "../../shared/protocol";
@@ -741,6 +742,14 @@ export function HUD({ city, orders = EMPTY_ORDERS, course }: HudProps) {
 
   if (cameraMode === "city") {
     return null;
+  }
+
+  if (replay.active) {
+    return (
+      <div className="replay-bars">
+        <strong>{Math.round(replay.view.pose.speed * 3.6)} KM/H</strong>
+      </div>
+    );
   }
 
   const target = getObjective(mode, city, orders, self);

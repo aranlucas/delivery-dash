@@ -33,6 +33,7 @@ import {
   cabVelocity,
   reportImpact,
 } from "./driving-state";
+import { replay } from "./drive-lab";
 import { PhysicsWorld } from "./street-physics";
 import { CarPhysics } from "./car-physics";
 import { findCarRecovery, type RecoveryPose } from "./car-recovery";
@@ -1143,8 +1144,13 @@ export function useOwnCarController({
     cabVelocity.vz = velocity.y;
 
     if (group.current) {
-      group.current.position.set(ownPose.x, ownPose.y, ownPose.z);
-      group.current.rotation.y = ownPose.yaw;
+      if (driving && phase === "racing" && useGameStore.getState().mode === "free") {
+        replay.record(d);
+      }
+
+      const shown = replay.active ? replay.view.pose : ownPose;
+      group.current.position.set(shown.x, shown.y, shown.z);
+      group.current.rotation.y = shown.yaw;
     }
 
     if (visual.current) {

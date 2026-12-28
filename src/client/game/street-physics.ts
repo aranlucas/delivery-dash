@@ -5,7 +5,7 @@ export const PhysicsWorld = createContext<RefObject<World | null> | null>(null);
 
 // Props tumble against the cab, pavement, buildings and other props. Wheel
 // rays ignore them so a bin cannot turn into a launch ramp.
-const PROP = 0x0008000b;
+const PROP = 0x0008001b;
 
 export function createStreetProp(
   world: World,

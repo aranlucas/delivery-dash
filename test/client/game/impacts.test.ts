@@ -81,3 +81,41 @@ test("a hop clears a previously active traffic collider", () => {
   expect(pose.x).toBeCloseTo(3);
   expect(trafficMotion[0].vx).toBeCloseTo(0);
 });
+
+test("a taxi can push a stopped car into a second car without a phantom second taxi strike", () => {
+  const physics = setup(3, 0);
+  updateTraffic(
+    {
+      trafficRoutes: [3, 8].map((offset) => ({
+        axis: "x" as const,
+        cross: 0,
+        direction: 1 as const,
+        speed: 0,
+        offset,
+        color: "red",
+      })),
+    },
+    0,
+  );
+  const impact = vi.fn();
+  physics.step({ x: 0, z: 0, yaw: Math.PI / 2 }, { x: 50, y: 0 }, 0, 0, false, 0.05, impact, idle);
+  expect(trafficMotion[1].vx).toBeGreaterThan(1);
+  expect(physics.traffic.hits).toEqual(new Set([0]));
+  expect(impact).toHaveBeenCalledTimes(1);
+});
+
+test("traffic brakes for a stopped car before contact", () => {
+  const physics = setup(3, 0);
+  updateTraffic(
+    {
+      trafficRoutes: [
+        { axis: "x", cross: 0, direction: 1, speed: 15, offset: 0, color: "red" },
+        { axis: "x", cross: 0, direction: 1, speed: 0, offset: 12, color: "red" },
+      ],
+    },
+    0,
+  );
+  physics.step({ x: 0, z: 20, yaw: 0 }, { x: 0, y: 0 }, 0, 0, false, 0.05, vi.fn(), idle);
+  expect(trafficMotion[0].vx).toBeLessThan(15);
+  expect(trafficMotion[1].vx).toBeCloseTo(0);
+});

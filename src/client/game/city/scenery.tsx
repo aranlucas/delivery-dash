@@ -535,18 +535,104 @@ function useBreakawayProps(
   });
 }
 
+const parts = {
+  post: [0.14, 2.3, 0.14],
+  panel: [1.35, 0.62, 0.12],
+  rail: [2.85, 0.19, 0.14],
+  leg: [0.18, 1.15, 0.25],
+  counter: [3, 0.9, 0.85],
+  canopy: [0.5, 0.24, 1.35],
+  fruit: [0.28, 0.28, 0.28],
+} as const;
+
+type Part = keyof typeof parts;
+
+interface Pieces {
+  kind: Part;
+  items: Instance[];
+}
+
+function BreakableBatch({ kind, items }: Pieces) {
+  const mesh = useRef<THREE.InstancedMesh>(null);
+
+  const geometry = useMemo(() => {
+    const [x, y, z] = parts[kind];
+
+    const piece =
+      kind === "fruit" ? new THREE.IcosahedronGeometry(0.14, 1) : new THREE.BoxGeometry(x, y, z);
+
+    return piece.translate(0, y / 2, 0);
+  }, [kind]);
+
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  useBreakawayProps(mesh, items, geometry);
+
+  return (
+    <instancedMesh ref={mesh} args={[geometry, undefined, items.length]} castShadow receiveShadow>
+      <meshStandardMaterial roughness={0.76} />
+    </instancedMesh>
+  );
+}
+
+function roadsidePieces(
+  x: number,
+  z: number,
+  yaw: number,
+  kind: number,
+  batches: Map<Part, Instance[]>,
+) {
+  function add(part: Part, along: number, up: number, color: string) {
+    const list = batches.get(part) ?? [];
+    list.push({
+      pos: [x + along * Math.cos(yaw), WALK_HEIGHT + up, z - along * Math.sin(yaw)],
+      rotY: yaw,
+      color,
+    });
+    batches.set(part, list);
+  }
+
+  if (kind === 0) {
+    add("post", 0, 0, "#476075");
+    add("panel", 0, 2.3, "#ff5020");
+  } else if (kind === 1) {
+    for (const side of [-1, 1]) {
+      add("leg", side * 1.1, 0, "#542917");
+    }
+
+    for (const h of [1.15, 1.34]) {
+      add("rail", 0, h, h === 1.15 ? "#ff7219" : "#fff1bd");
+    }
+  } else {
+    add("counter", 0, 0, "#ab4f29");
+
+    for (const side of [-1, 1]) {
+      add("post", side * 1.61, 0, "#6a3221");
+    }
+
+    for (let i = 0; i < 7; i++) {
+      add("canopy", (i - 3) * 0.5, 2.3, i % 2 ? "#fff1bb" : "#ff3f25");
+    }
+
+    for (let i = 0; i < 9; i++) {
+      add("fruit", (i - 4) * 0.31, 0.91, i % 3 ? "#ff8614" : "#91ce27");
+    }
+  }
+}
+
 /** Kerbside clutter: hydrants, bins and benches spread along the sidewalks. */
 export function StreetFurniture({ city, seed }: StreetFurnitureProps) {
   const {
     hydrants: hydrantInstances,
     bins: binInstances,
     benches: benchInstances,
+    batches: breakables,
   } = useMemo(() => {
     const rng = mulberry32(seed ^ 0x51de);
 
     const hydrants: Instance[] = [];
     const bins: Instance[] = [];
     const benches: Instance[] = [];
+    const batches = new Map<Part, Instance[]>();
 
     const walk = BLOCK_SIZE / 2 + 0.55;
     // Leave a bench half-length plus clearance at each curb ramp.
@@ -570,7 +656,9 @@ export function StreetFurniture({ city, seed }: StreetFurnitureProps) {
 
           const roll = rng();
 
-          if (roll < 0.34) {
+          if (roll < 0.125) {
+            roadsidePieces(x, z, n < 2 ? 0 : Math.PI / 2, (gx + gz + n) % 3, batches);
+          } else if (roll < 0.34) {
             hydrants.push({ pos: [x, WALK_HEIGHT, z] });
           } else if (roll < 0.68) {
             bins.push({ pos: [x, WALK_HEIGHT, z] });
@@ -584,7 +672,7 @@ export function StreetFurniture({ city, seed }: StreetFurnitureProps) {
       }
     }
 
-    return { hydrants, bins, benches };
+    return { hydrants, bins, benches, batches };
   }, [city, seed]);
 
   const {
@@ -603,6 +691,9 @@ export function StreetFurniture({ city, seed }: StreetFurnitureProps) {
 
   return (
     <>
+      {Array.from(breakables, ([kind, items]) => (
+        <BreakableBatch key={kind} kind={kind} items={items} />
+      ))}
       <instancedMesh
         ref={hydrantMesh}
         args={[hydrantGeometry, undefined, hydrantInstances.length]}

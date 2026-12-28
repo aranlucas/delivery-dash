@@ -17,6 +17,8 @@ import { ownPose } from "./driving-state";
 import { slowFrameMonitor, useRenderQuality } from "./render-quality";
 import type { World } from "@dimforge/rapier3d-compat";
 import { PhysicsWorld } from "./street-physics";
+import { Weather, TyreTracks } from "./road-effects";
+import { atmosphere, replay, useLab } from "./drive-lab";
 import { updateTraffic } from "./traffic";
 import { makeHarborSky, SUN_OFFSET } from "./textures";
 import { PerfProbe } from "../ui/perf-overlay";
@@ -78,7 +80,16 @@ function Sun({ inspecting, shadows }: SunProps) {
     center.addScaledVector(sunRight, Math.round(u / texel) * texel - u);
     center.addScaledVector(sunUp, Math.round(v / texel) * texel - v);
     target.updateMatrixWorld();
-    light.current?.position.copy(center).add(SUN_OFFSET);
+
+    if (light.current) {
+      light.current.position.copy(center).add(SUN_OFFSET);
+      light.current.intensity = 4.25 * atmosphere.light;
+      light.current.color.setRGB(
+        1,
+        0.87 - 0.45 * atmosphere.sunset,
+        0.65 - 0.46 * atmosphere.sunset,
+      );
+    }
   });
 
   return (
@@ -123,7 +134,17 @@ function isSoftwareRenderer(renderer: THREE.WebGLRenderer) {
 function Scene({ seed, city, orders, course }: GameProps) {
   const world = useRef<World | null>(null);
   // Traffic must advance before default-priority collision and fleet callbacks.
-  useFrame(({ clock }) => updateTraffic(city, clock.elapsedTime), -1);
+  useFrame(({ clock }, dt) => {
+    replay.advance(dt);
+    updateTraffic(city, clock.elapsedTime);
+  }, -1);
+  const hemi = useRef<THREE.HemisphereLight>(null);
+  useFrame(() => {
+    if (hemi.current) {
+      hemi.current.intensity = 1.49 * atmosphere.light;
+    }
+  });
+  const playing = useLab((s) => s.playing);
   const players = useGameStore((s) => s.players);
   const selfId = useGameStore((s) => s.selfId);
   const phase = useGameStore((s) => s.phase);
@@ -148,7 +169,9 @@ function Scene({ seed, city, orders, course }: GameProps) {
     <Suspense fallback={null}>
       <Environment map={sky} background={software ? "only" : true} environmentIntensity={0.51} />
       <fog attach="fog" args={["#a7cff4", inspecting ? 4500 : 65, inspecting ? 5800 : 460]} />
-      <hemisphereLight intensity={1.49} color="#badbff" groundColor="#d8bdac" />
+      <Weather />
+      <TyreTracks />
+      <hemisphereLight ref={hemi} intensity={1.49} color="#badbff" groundColor="#d8bdac" />
       <Sun inspecting={inspecting} shadows={!software} />
       <PhysicsWorld value={world}>
         <City city={city} seed={seed} software={software} />
@@ -158,7 +181,7 @@ function Scene({ seed, city, orders, course }: GameProps) {
           city={city}
           phase={phase}
           carrying={self.leg === "dropoff"}
-          controlsEnabled={!inspecting}
+          controlsEnabled={!inspecting && !playing}
         />
       </PhysicsWorld>
       {mode === "checkpoint" && <SprintGhost course={course} />}

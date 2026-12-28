@@ -13,6 +13,7 @@ import {
 import { RAMP_BARRIER_WIDTH, rampHeight } from "../../shared/ramps";
 import { CAR_ORIGIN_HEIGHT } from "../../shared/vehicle";
 import { CAR_SPECS, wheelPositions } from "./car-geometry";
+import { useLab, atmosphere } from "./drive-lab";
 import { TrafficContacts, type Impact } from "./impacts";
 import { INNER_EDGE, WALK_HEIGHT } from "./city/sidewalk";
 import { makeRampRibbonGeometry, makeRampGeometry } from "./ramp-geometry";
@@ -32,7 +33,7 @@ const REST = CAR_ORIGIN_HEIGHT - CAR_SPECS.taxi.wheelRadius + SAG;
 const ROAD = 0x0002000a;
 const WHEELS_QUERY = 0x00020002;
 const CHASSIS = 0x0001000d;
-const SOLID = 0x0003000b;
+const SOLID = 0x0003001b;
 
 type Pose = { x: number; z: number; yaw: number };
 
@@ -355,6 +356,10 @@ export class CarPhysics {
       return this.motion;
     }
 
+    const { tuning } = useLab.getState();
+    world.gravity.y = -tuning.gravity;
+    cab.collider(0).setRestitution(tuning.bounce);
+    const grip = tuning.grip * (1 - 0.45 * atmosphere.wet);
     this.traffic.prepare(world, pose.x, pose.z, height, flying, dt);
     const h = dt / steps;
 
@@ -362,9 +367,16 @@ export class CarPhysics {
       for (let wheel = 0; wheel < WHEELS.length; wheel++) {
         const front = wheel < 2;
         vehicle.setWheelSteering(wheel, front ? input.steer : 0);
-        vehicle.setWheelEngineForce(wheel, input.engine / 4);
+        vehicle.setWheelSuspensionStiffness(
+          wheel,
+          (tuning.gravity * tuning.suspension) / (4 * SAG),
+        );
+        vehicle.setWheelEngineForce(wheel, (input.engine * tuning.power) / 4);
         vehicle.setWheelBrake(wheel, (input.brake * h) / 4);
-        vehicle.setWheelSideFrictionStiffness(wheel, input.handbrake && !front ? 0.015 : 0.18);
+        vehicle.setWheelSideFrictionStiffness(
+          wheel,
+          grip * (input.handbrake && !front ? 0.015 : 0.18),
+        );
       }
     }
 
@@ -385,7 +397,7 @@ export class CarPhysics {
       pose.yaw = angle + Math.round((pose.yaw - angle) / (2 * Math.PI)) * 2 * Math.PI;
       pose.x = position.x;
       pose.z = position.z;
-      this.traffic.report(vx, vz, velocity.x - vx, velocity.z - vz, impact);
+      this.traffic.report(world, cab, vx, vz, velocity.x - vx, velocity.z - vz, impact);
     }
 
     this.traffic.finish();
