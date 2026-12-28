@@ -3,7 +3,6 @@ import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { ownPose, drivingTelemetry } from "./driving-state";
 import { atmosphere, replay, useLab } from "./drive-lab";
-import { useGameStore } from "../store";
 import { mulberry32 } from "../../shared/rng";
 
 const fogDay = new THREE.Color("#a7cff4");
@@ -47,7 +46,7 @@ export function Weather() {
     const night = Math.max(0, 1 - Math.abs(phase - 2));
     const sunset = Math.max(0, 1 - Math.abs(phase - 1));
     const wet = Math.max(0, 1 - Math.abs(phase - 3));
-    atmosphere.wet = useGameStore.getState().mode === "free" ? wet : 0;
+    atmosphere.wet = wet;
     const flash = wet * (time % 9 < 0.11 || (time % 9 > 0.23 && time % 9 < 0.28) ? 1 : 0);
     const light = 1 - night * 0.82 - wet * 0.65 - sunset * 0.28;
     atmosphere.light = light + flash;

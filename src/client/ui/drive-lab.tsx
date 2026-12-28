@@ -15,13 +15,11 @@ export function DriveLab() {
   const [open, setOpen] = useState(false);
   const { sky, tuning, playing, ready } = useLab();
 
-  const free = useGameStore(
-    (s) => s.mode === "free" && s.phase === "racing" && s.cameraMode !== "city",
-  );
+  const driving = useGameStore((s) => s.phase === "racing" && s.cameraMode !== "city");
 
   useEffect(() => () => resetLab(), []);
   useEffect(() => {
-    if (!free) {
+    if (!driving) {
       useLab.setState({ playing: false });
 
       return;
@@ -50,9 +48,9 @@ export function DriveLab() {
     window.addEventListener("keydown", key);
 
     return () => window.removeEventListener("keydown", key);
-  }, [free, ready, playing]);
+  }, [driving, ready, playing]);
 
-  if (!free) {
+  if (!driving) {
     return null;
   }
 
@@ -80,7 +78,7 @@ export function DriveLab() {
       )}
       {open && (
         <section>
-          <h2>FREE DRIVE</h2>
+          <h2>GARAGE</h2>
           <label>
             Sky
             <select

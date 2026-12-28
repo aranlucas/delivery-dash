@@ -20,10 +20,10 @@ Choose a mode, then **Copy invite link** in the lobby to share your room. Drive 
 | **E**     | Hop                                                  |
 | **R**     | Put a stuck car back on a clear street               |
 | **V**     | City View; **Esc** or **V** returns to driving       |
-| **F2**    | Open the Free Drive garage                           |
-| **C**     | Watch or exit the latest Free Drive crash replay     |
+| **F2**    | Open the garage                                      |
+| **C**     | Watch or exit the latest crash replay                |
 
-In Free Drive, adjust power, tire grip, springs, gravity and rebound while you drive. Select a sky or let the city cycle through daylight, sunset, night and a storm. Rain reduces grip in Free Drive. **Restore Stock** resets the controls. Hard crashes save a short slow-motion clip of your taxi and nearby traffic for the current session. **R** also replaces a lost roof sign.
+In every mode, adjust power, tire grip, springs, gravity and rebound while you drive. Select a sky or let the city cycle through daylight, sunset, night and a storm. Rain reduces grip. Weather and tuning are local to each driver. **Restore Stock** resets the controls. Hard crashes save a short slow-motion clip of your taxi and nearby traffic for the current session. Watching a replay stops your car while the race continues. **R** also replaces a lost roof sign.
 
 Checkpoint Sprint uses a new course each day at midnight UTC and replays your best run as a ghost. Best times stay in your browser.
 

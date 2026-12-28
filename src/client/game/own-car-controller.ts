@@ -1144,7 +1144,7 @@ export function useOwnCarController({
     cabVelocity.vz = velocity.y;
 
     if (group.current) {
-      if (driving && phase === "racing" && useGameStore.getState().mode === "free") {
+      if (driving && phase === "racing") {
         replay.record(d);
       }
 
