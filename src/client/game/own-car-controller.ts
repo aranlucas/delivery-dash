@@ -192,6 +192,18 @@ function leapfrogOver(cleared: Set<number>, index: number, distance: number) {
   return true;
 }
 
+const addBoost = (amount: number) => {
+  drivingTelemetry.boost = Math.min(100, drivingTelemetry.boost + amount);
+};
+
+/** Raise the combo by `awards`, or to the level the running score has already earned. */
+const raiseCombo = (awards: number) => {
+  drivingTelemetry.combo = Math.min(
+    8,
+    Math.max(drivingTelemetry.combo + awards, 1 + Math.floor(drivingTelemetry.driftScore / 220)),
+  );
+};
+
 const airCallout = (seconds: number) => {
   if (seconds >= 1.7) {
     return "INSANE AIR!";
@@ -288,6 +300,13 @@ export function useOwnCarController({
   const spawnX = spawn[0];
   const spawnZ = spawn[1];
 
+  /** End the running burst and forfeit the charge building toward the next one. */
+  const loseRush = useCallback(() => {
+    rush.current.remaining = 0;
+    rush.current.tier = 0;
+    driftCharge.current = 0;
+  }, []);
+
   const reset = useCallback(
     (destination?: RecoveryPose, refillBoost = true) => {
       const boost = drivingTelemetry.boost;
@@ -300,16 +319,13 @@ export function useOwnCarController({
       wheelDrive.heave = 0;
       wheelDrive.steering = 0;
       sent.current = 0;
-      vectors.current?.velocity.set(0, 0);
-      vectors.current?.physics.reset();
 
       if (vectors.current) {
-        Object.assign(vectors.current.handling, {
-          steering: 0,
-          pitch: 0,
-          roll: 0,
-          skid: 0,
-        });
+        const { velocity, physics, handling, curb } = vectors.current;
+        velocity.set(0, 0);
+        physics.reset();
+        Object.assign(handling, { steering: 0, pitch: 0, roll: 0, skid: 0 });
+        curb.set(0, 0, 0);
       }
 
       driftGrace.current = 0;
@@ -320,7 +336,6 @@ export function useOwnCarController({
       rush.current = { remaining: 0, maxSpeed: NORMAL_MAX_SPEED, tier: 0 };
       nearMisses.current.clear();
       surface.current = 0;
-      vectors.current?.curb.set(0, 0, 0);
       vertical.current = 0;
       airborne.current = false;
       padCooldown.current = 0;
@@ -403,9 +418,7 @@ export function useOwnCarController({
       pressed.clear();
       hopBuffer.current = 0;
       previousHandbrake.current = false;
-      driftCharge.current = 0;
-      rush.current.remaining = 0;
-      rush.current.tier = 0;
+      loseRush();
       drivingTelemetry.rushTier = 0;
     };
 
@@ -427,7 +440,7 @@ export function useOwnCarController({
       document.removeEventListener("visibilitychange", clearHiddenKeys);
       clearKeys();
     };
-  }, [controlsEnabled]);
+  }, [controlsEnabled, loseRush]);
 
   /** Show a reward callout; `grace` also keeps the drift combo alive for at least that long. */
   const announceReward = (
@@ -590,10 +603,7 @@ export function useOwnCarController({
       if (boosting) {
         drivingTelemetry.boost = Math.max(0, drivingTelemetry.boost - BOOST_DRAIN_PER_SECOND * d);
       } else {
-        drivingTelemetry.boost = Math.min(
-          100,
-          drivingTelemetry.boost + BOOST_RECHARGE_PER_SECOND * d,
-        );
+        addBoost(BOOST_RECHARGE_PER_SECOND * d);
       }
 
       const onImpact = (nx: number, nz: number, speed: number, traffic = false) => {
@@ -626,9 +636,7 @@ export function useOwnCarController({
             drivingTelemetry.calloutScore = 0;
           }
 
-          rush.current.remaining = 0;
-          rush.current.tier = 0;
-          driftCharge.current = 0;
+          loseRush();
           drivingTelemetry.draft = 0;
           draftLeader.current = undefined;
         }
@@ -721,7 +729,7 @@ export function useOwnCarController({
       if (leader) {
         draftLeader.current = leader;
         drivingTelemetry.draft = Math.min(MAX_DRAFT, drivingTelemetry.draft + d);
-        drivingTelemetry.boost = Math.min(100, drivingTelemetry.boost + SLIPSTREAM_RECHARGE * d);
+        addBoost(SLIPSTREAM_RECHARGE * d);
       } else if (draftLeader.current) {
         const previousLeader = leaderPose(draftLeader.current);
         const slingshot = slingshotFor(drivingTelemetry.draft);
@@ -848,9 +856,7 @@ export function useOwnCarController({
           if (landing.kind === "wipeout") {
             // Touching down mid-rotation scrubs the speed, the combo, and any burst in progress.
             velocity.multiplyScalar(0.3);
-            rush.current.remaining = 0;
-            rush.current.tier = 0;
-            driftCharge.current = 0;
+            loseRush();
             drivingTelemetry.impactPulse = 1;
             drivingTelemetry.driftScore = 0;
             drivingTelemetry.combo = 0;
@@ -875,25 +881,16 @@ export function useOwnCarController({
               Math.max(travelSpeed, Math.min(travelSpeed + reward.impulse, reward.maxSpeed)) /
                 Math.max(travelSpeed, 1),
             );
-            drivingTelemetry.boost = Math.min(100, drivingTelemetry.boost + count * 20);
+            addBoost(count * 20);
             drivingTelemetry.driftScore += score;
-            drivingTelemetry.combo = Math.min(
-              8,
-              Math.max(
-                drivingTelemetry.combo + count,
-                1 + Math.floor(drivingTelemetry.driftScore / 220),
-              ),
-            );
+            raiseCombo(count);
             announceReward(landing.label, score, reward.tier, 1, reward.duration + 0.6);
           } else if (drivingTelemetry.airTime > 0.4) {
             const airScore = drivingTelemetry.airTime * 260;
             drivingTelemetry.driftScore += airScore;
             drivingTelemetry.callout = airCallout(drivingTelemetry.airTime);
             drivingTelemetry.calloutScore = airScore;
-            drivingTelemetry.boost = Math.min(
-              100,
-              drivingTelemetry.boost + drivingTelemetry.airTime * 26,
-            );
+            addBoost(drivingTelemetry.airTime * 26);
             driftGrace.current = 0.85;
           }
 
@@ -966,7 +963,7 @@ export function useOwnCarController({
 
       if (leapfrogs > 0) {
         const score = 220 * leapfrogs;
-        drivingTelemetry.boost = Math.min(100, drivingTelemetry.boost + leapfrogs * 20);
+        addBoost(leapfrogs * 20);
         drivingTelemetry.driftScore += score;
         drivingTelemetry.combo = Math.min(8, drivingTelemetry.combo + leapfrogs);
         announceReward("LEAPFROG!", score, 2, 0.7, 0.9);
@@ -1061,10 +1058,7 @@ export function useOwnCarController({
             Math.max(0, Math.min(reward.impulse, reward.maxSpeed - finalLongitudinal)),
           );
           drivingTelemetry.driftScore += reward.score;
-          drivingTelemetry.combo = Math.min(
-            8,
-            Math.max(drivingTelemetry.combo, 1 + Math.floor(drivingTelemetry.driftScore / 220)),
-          );
+          raiseCombo(0);
           announceReward(reward.label, reward.score, reward.tier, 0.72, reward.duration + 0.35);
         }
       }
@@ -1073,15 +1067,9 @@ export function useOwnCarController({
 
       if (nearMissAwards > 0) {
         const score = 170 + (nearMissAwards - 1) * 110;
-        drivingTelemetry.boost = Math.min(100, drivingTelemetry.boost + nearMissAwards * 18);
+        addBoost(nearMissAwards * 18);
         drivingTelemetry.driftScore += score;
-        drivingTelemetry.combo = Math.min(
-          8,
-          Math.max(
-            drivingTelemetry.combo + nearMissAwards,
-            1 + Math.floor(drivingTelemetry.driftScore / 220),
-          ),
-        );
+        raiseCombo(nearMissAwards);
         announceReward(
           nearMissAwards > 1 ? "THREAD THE NEEDLE!" : "CLOSE CALL!",
           score,
@@ -1112,10 +1100,8 @@ export function useOwnCarController({
       driftGrace.current = 0;
       driftHold.current = 0;
       rewardCalloutHold.current = 0;
-      driftCharge.current = 0;
+      loseRush();
       previousHandbrake.current = false;
-      rush.current.remaining = 0;
-      rush.current.tier = 0;
       nearMisses.current.clear();
       drivingTelemetry.drifting = false;
       drivingTelemetry.driftCharge = 0;

@@ -96,11 +96,7 @@ interface RoomWorld {
   orders: Order[];
 }
 
-interface ProgressTag {
-  t: "progress";
-}
-
-type ProgressMessage = Extract<ServerMessage, ProgressTag>;
+type ProgressMessage = Extract<ServerMessage, { t: "progress" }>;
 
 interface Bucket {
   at: number;
