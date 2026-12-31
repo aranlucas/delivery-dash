@@ -723,26 +723,6 @@ export function makeBeaconGlow() {
   return finish(element);
 }
 
-/** Feathered clumps keep the edges of an expanding tyre plume soft against the road. */
-export function makeTyreSmoke() {
-  const [element, ctx] = canvas(128);
-  const rng = mulberry32(191);
-
-  for (let i = 0; i < 36; i++) {
-    const angle = rng() * Math.PI * 2;
-    const distance = rng() * 37;
-    const x = 64 + Math.cos(angle) * distance;
-    const y = 64 + Math.sin(angle) * distance;
-    const puff = ctx.createRadialGradient(x, y, 0, x, y, 17 + rng() * 11);
-    puff.addColorStop(0, "rgba(255,253,238,.4)");
-    puff.addColorStop(1, "rgba(211,225,242,0)");
-    ctx.fillStyle = puff;
-    ctx.fillRect(x - 28, y - 28, 56, 56);
-  }
-
-  return finish(element);
-}
-
 /** Soft occlusion beneath the chassis where a directional shadow cannot reach. */
 export function makeChassisShadow() {
   const [element, ctx] = canvas(128, 256);
