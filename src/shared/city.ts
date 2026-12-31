@@ -56,6 +56,16 @@ export type AABB = {
   top: number;
 };
 
+/** A solid box centred on (x, z). */
+const boxAround = (
+  x: number,
+  z: number,
+  halfX: number,
+  halfZ: number,
+  top: number,
+  base = 0,
+): AABB => ({ minX: x - halfX, maxX: x + halfX, minZ: z - halfZ, maxZ: z + halfZ, base, top });
+
 /** A drivable slope. `kicker` curves up to a sharp lip and launches; `grade` eases onto a deck. */
 export type Ramp = {
   x: number;
@@ -230,7 +240,7 @@ export function yawedShellColliders(
       const lz = (row + 0.5) * cellDepth - depth / 2;
       const wx = x + lx * c + lz * s;
       const wz = z - lx * s + lz * c;
-      boxes.push({ minX: wx - ex, maxX: wx + ex, minZ: wz - ez, maxZ: wz + ez, base: 0, top });
+      boxes.push(boxAround(wx, wz, ex, ez, top));
     }
   }
 
@@ -246,24 +256,7 @@ export const COAST_ROAD_ENDS: AABB[] = Array.from({ length: GRID_SIZE }, (_, ind
     const cross = roadCenter(index);
     const half = ROAD_WIDTH / 2 - 0.3;
 
-    return [
-      {
-        minX: edge - 0.22,
-        maxX: edge + 0.22,
-        minZ: cross - half,
-        maxZ: cross + half,
-        base: 0,
-        top: 1.25,
-      },
-      {
-        minX: cross - half,
-        maxX: cross + half,
-        minZ: edge - 0.22,
-        maxZ: edge + 0.22,
-        base: 0,
-        top: 1.25,
-      },
-    ];
+    return [boxAround(edge, cross, 0.22, half, 1.25), boxAround(cross, edge, half, 0.22, 1.25)];
   }),
 ).flat();
 
@@ -588,10 +581,10 @@ function buildExpressways() {
     const alongYaw = spec.axis === "x" ? Math.PI / 2 : 0;
     const at = (u: number): Pos2 => (spec.axis === "x" ? [u, cross] : [cross, u]);
 
-    const span = (a: number, b: number, half: number) =>
+    const span = (a: number, b: number, half: number, centre = cross) =>
       spec.axis === "x"
-        ? { minX: a, maxX: b, minZ: cross - half, maxZ: cross + half }
-        : { minX: cross - half, maxX: cross + half, minZ: a, maxZ: b };
+        ? { minX: a, maxX: b, minZ: centre - half, maxZ: centre + half }
+        : { minX: centre - half, maxX: centre + half, minZ: a, maxZ: b };
 
     const rampLength = Math.round(spec.height * 6.4);
 
@@ -601,26 +594,22 @@ function buildExpressways() {
     const deckStart = start + rampLength;
     const deckEnd = end - rampLength;
 
-    const [entryX, entryZ] = at(start + rampLength / 2);
-    ramps.push({
-      x: entryX,
-      z: entryZ,
-      yaw: alongYaw,
-      length: rampLength,
-      width: DECK_HALF * 2,
-      height: spec.height,
-      kind: "grade",
-    });
-    const [exitX, exitZ] = at(end - rampLength / 2);
-    ramps.push({
-      x: exitX,
-      z: exitZ,
-      yaw: alongYaw + Math.PI,
-      length: rampLength,
-      width: DECK_HALF * 2,
-      height: spec.height,
-      kind: "grade",
-    });
+    for (const [centre, yaw] of [
+      [start + rampLength / 2, alongYaw],
+      [end - rampLength / 2, alongYaw + Math.PI],
+    ]) {
+      const [x, z] = at(centre);
+      ramps.push({
+        x,
+        z,
+        yaw,
+        length: rampLength,
+        width: DECK_HALF * 2,
+        height: spec.height,
+        kind: "grade",
+      });
+    }
+
     decks.push({ ...span(deckStart, deckEnd, DECK_HALF), height: spec.height });
 
     // Mid-route on-ramp climbing off a cross street onto the side of the deck.
@@ -650,14 +639,7 @@ function buildExpressways() {
 
     for (let u = deckStart + PITCH; u < deckEnd - 10; u += PITCH * 2) {
       const [px, pz] = at(u);
-      pillars.push({
-        minX: px - 1.2,
-        maxX: px + 1.2,
-        minZ: pz - 1.2,
-        maxZ: pz + 1.2,
-        base: 0,
-        top: spec.height,
-      });
+      pillars.push(boxAround(px, pz, 1.2, 1.2, spec.height));
     }
 
     // Guardrails in segments, with gaps at the junction and every 160 units for jump-offs.
@@ -677,25 +659,11 @@ function buildExpressways() {
 
       for (const side of [-1, 1] as const) {
         const edge = cross + side * (DECK_HALF - RAMP_BARRIER_WIDTH / 2);
-        rails.push(
-          spec.axis === "x"
-            ? {
-                minX: u,
-                maxX: segmentEnd,
-                minZ: edge - RAMP_BARRIER_WIDTH / 2,
-                maxZ: edge + RAMP_BARRIER_WIDTH / 2,
-                base: spec.height,
-                top: spec.height + RAMP_BARRIER_HEIGHT,
-              }
-            : {
-                minX: edge - RAMP_BARRIER_WIDTH / 2,
-                maxX: edge + RAMP_BARRIER_WIDTH / 2,
-                minZ: u,
-                maxZ: segmentEnd,
-                base: spec.height,
-                top: spec.height + RAMP_BARRIER_HEIGHT,
-              },
-        );
+        rails.push({
+          ...span(u, segmentEnd, RAMP_BARRIER_WIDTH / 2, edge),
+          base: spec.height,
+          top: spec.height + RAMP_BARRIER_HEIGHT,
+        });
       }
     }
 
@@ -734,14 +702,7 @@ function buildExpressways() {
         const across = side * (ramp.width / 2 - 0.7);
         const px = x + Math.cos(ramp.yaw) * across;
         const pz = z - Math.sin(ramp.yaw) * across;
-        pillars.push({
-          minX: px - 0.45,
-          maxX: px + 0.45,
-          minZ: pz - 0.45,
-          maxZ: pz + 0.45,
-          base: 0,
-          top,
-        });
+        pillars.push(boxAround(px, pz, 0.45, 0.45, top));
       }
     }
   }
@@ -1058,46 +1019,33 @@ export function generateCity(seed: number): City {
   const structures = buildExpressways();
   const stunts = scatterStunts(seed, structures);
 
+  /** Two kickers facing each other across (x, z), each with a boost strip on its run-up. */
+  const addLaunchPair = (
+    x: number,
+    z: number,
+    offset: number,
+    pad: number,
+    ramp: Pick<Ramp, "length" | "width" | "height" | "launch">,
+  ) => {
+    for (const direction of [-1, 1]) {
+      const yaw = direction === 1 ? 0 : Math.PI;
+      stunts.kickers.push({ x, z: z - direction * offset, yaw, kind: "kicker", ...ramp });
+      stunts.boostPads.push({ x, z: z - direction * pad, y: 0, yaw });
+    }
+  };
+
   // Two authored cross-block launches, with long clear run-ups and landing zones.
   // They sit between traffic lanes, so drivers choose the shortcut rather than being forced onto it.
   for (const [x, z] of JUMP_GATES) {
-    for (const direction of [-1, 1]) {
-      stunts.kickers.push({
-        x,
-        z: z - direction * 18,
-        yaw: direction === 1 ? 0 : Math.PI,
-        length: 14,
-        width: 11,
-        height: 3.8,
-        kind: "kicker",
-      });
-      stunts.boostPads.push({
-        x,
-        z: z - direction * 35,
-        y: 0,
-        yaw: direction === 1 ? 0 : Math.PI,
-      });
-    }
+    addLaunchPair(x, z, 18, 35, { length: 14, width: 11, height: 3.8 });
   }
 
   // Sky Jump: two mega kickers whose lips face each other across the plaza. Each slope is the
   // other's landing, and a launch allowance above the car's normal cap is what makes the flight huge.
   for (const zone of CITY_ZONES) {
     if (zone.id === "megaramp") {
-      for (const direction of [-1, 1]) {
-        const yaw = direction === 1 ? 0 : Math.PI;
-        stunts.kickers.push({
-          x: zone.x,
-          z: zone.z - direction * MEGA_RAMP.offset,
-          yaw,
-          length: MEGA_RAMP.length,
-          width: MEGA_RAMP.width,
-          height: MEGA_RAMP.height,
-          kind: "kicker",
-          launch: MEGA_RAMP.launch,
-        });
-        stunts.boostPads.push({ x: zone.x, z: zone.z - direction * MEGA_RAMP.pad, y: 0, yaw });
-      }
+      const { offset, pad, length, width, height, launch } = MEGA_RAMP;
+      addLaunchPair(zone.x, zone.z, offset, pad, { length, width, height, launch });
     }
 
     if (zone.id === "bowl") {
@@ -1203,7 +1151,7 @@ export function generateCity(seed: number): City {
 
   const restaurants = restaurantNames.map(makePlace);
   const houses = houseNames.map(makePlace);
-  const placePoints: Pos2[] = [...restaurants, ...houses].map((p) => p.pos);
+  const places = [...restaurants, ...houses];
 
   const buildings: Building[] = [];
   const parks: Pos2[] = [];
@@ -1238,8 +1186,8 @@ export function generateCity(seed: number): City {
         const z = cz + (random() - 0.5) * (BLOCK_SIZE - d - 3);
 
         if (
-          placePoints.some(
-            ([px, pz]) => Math.abs(px - x) < w / 2 + 6 && Math.abs(pz - z) < d / 2 + 6,
+          places.some(
+            ({ pos: [px, pz] }) => Math.abs(px - x) < w / 2 + 6 && Math.abs(pz - z) < d / 2 + 6,
           )
         ) {
           continue;
@@ -1266,14 +1214,7 @@ export function generateCity(seed: number): City {
     }
   }
 
-  const buildingAABBs: AABB[] = buildings.map(({ x, z, w, d, h }) => ({
-    minX: x - w / 2,
-    maxX: x + w / 2,
-    minZ: z - d / 2,
-    maxZ: z + d / 2,
-    base: 0,
-    top: h,
-  }));
+  const buildingAABBs = buildings.map(({ x, z, w, d, h }) => boxAround(x, z, w / 2, d / 2, h));
 
   // Restaurants (8.5×6, 5.2 tall) and houses (6×6, 5.1 tall) are solid too.
   for (const place of restaurants) {
@@ -1295,25 +1236,11 @@ export function generateCity(seed: number): City {
 
   for (const zone of CITY_ZONES) {
     for (const side of [-1, 1]) {
-      buildingAABBs.push({
-        minX: zone.x + side * 8.5 - 0.5,
-        maxX: zone.x + side * 8.5 + 0.5,
-        minZ: zone.z - 43 - 0.65,
-        maxZ: zone.z - 43 + 0.65,
-        base: 0,
-        top: 9.6,
-      });
+      buildingAABBs.push(boxAround(zone.x + side * 8.5, zone.z - 43, 0.5, 0.65, 9.6));
     }
 
     if (zone.radius) {
-      buildingAABBs.push({
-        minX: zone.x - zone.radius,
-        maxX: zone.x + zone.radius,
-        minZ: zone.z - zone.radius,
-        maxZ: zone.z + zone.radius,
-        base: 0,
-        top: zone.height,
-      });
+      buildingAABBs.push(boxAround(zone.x, zone.z, zone.radius, zone.radius, zone.height));
     }
   }
 
@@ -1322,7 +1249,7 @@ export function generateCity(seed: number): City {
     structures,
     ramps,
     boostPads,
-    [...restaurants, ...houses].map((p) => p.stop),
+    places.map((p) => p.stop),
   );
 
   for (const position of JUMP_GATES) {
@@ -1337,14 +1264,7 @@ export function generateCity(seed: number): City {
   for (const car of parkedCars) {
     const halfX = car.yaw === 0 ? solidWidth : solidLength;
     const halfZ = car.yaw === 0 ? solidLength : solidWidth;
-    buildingAABBs.push({
-      minX: car.x - halfX,
-      maxX: car.x + halfX,
-      minZ: car.z - halfZ,
-      maxZ: car.z + halfZ,
-      base: 0,
-      top: 1.7,
-    });
+    buildingAABBs.push(boxAround(car.x, car.z, halfX, halfZ, 1.7));
   }
 
   return {
