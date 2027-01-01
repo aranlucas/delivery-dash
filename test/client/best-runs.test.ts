@@ -77,6 +77,24 @@ test("a slower run cannot replace a best that another tab just saved", async () 
   assert.equal((await open()).best("a"), 80_000);
 });
 
+test("ghost and clear buttons keep runs that another tab saved", async () => {
+  const first = await open();
+  const second = await open();
+  first.finishRun(run("a", 90_000));
+  second.finishRun(run("b", 80_000));
+  first.state().toggleGhost();
+  assert.equal(first.state().ghostOn, false);
+
+  const reloaded = await open();
+  assert.equal(reloaded.best("b"), 80_000);
+  assert.equal(reloaded.state().ghostOn, false);
+
+  second.finishRun(run("c", 70_000));
+  first.state().clearBest("a");
+  assert.equal((await open()).best("a"), undefined);
+  assert.equal((await open()).best("c"), 70_000);
+});
+
 test("old courses are dropped so the save stays small", async () => {
   const page = await open();
 

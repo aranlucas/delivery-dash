@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { skies, stock, useLab, resetLab } from "../game/drive-lab";
 import { useGameStore } from "../store";
 import "./drive-lab.css";
@@ -13,6 +13,7 @@ const controls = [
 
 export function DriveLab() {
   const [open, setOpen] = useState(false);
+  const skyClicked = useRef(false);
   const { sky, tuning, playing, ready } = useLab();
 
   const driving = useGameStore((s) => s.phase === "racing" && s.cameraMode !== "city");
@@ -83,7 +84,20 @@ export function DriveLab() {
             Sky
             <select
               value={sky}
-              onChange={(e) => useLab.setState({ sky: skies[e.target.selectedIndex] })}
+              onPointerDown={() => {
+                skyClicked.current = true;
+              }}
+              onKeyDown={() => {
+                skyClicked.current = false;
+              }}
+              onChange={(e) => {
+                useLab.setState({ sky: skies[e.target.selectedIndex] });
+
+                // Hand the arrow keys back to the car, but leave keyboard users on the control.
+                if (skyClicked.current) {
+                  e.target.blur();
+                }
+              }}
             >
               {skies.map((value) => (
                 <option key={value}>{value}</option>
@@ -100,6 +114,7 @@ export function DriveLab() {
                 max={max}
                 step={step}
                 value={tuning[id]}
+                onPointerUp={(e) => e.currentTarget.blur()}
                 onChange={(e) =>
                   useLab.setState({ tuning: { ...tuning, [id]: e.target.valueAsNumber } })
                 }
