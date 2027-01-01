@@ -65,12 +65,18 @@ const attempt = <T>(action: () => T) => {
 
 export const useBestRuns = create<BestRuns>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       ghostOn: true,
       runs: [],
-      toggleGhost: () => set((state) => ({ ghostOn: !state.ghostOn })),
-      clearBest: (course) =>
-        set((state) => ({ runs: state.runs.filter((run) => run.course !== course) })),
+      toggleGhost: () => {
+        const ghostOn = !get().ghostOn;
+        loadSaved();
+        set({ ghostOn });
+      },
+      clearBest: (course) => {
+        loadSaved();
+        set((state) => ({ runs: state.runs.filter((run) => run.course !== course) }));
+      },
     }),
     {
       name: "delivery-dash:best-runs",
@@ -97,12 +103,16 @@ export const useBestRuns = create<BestRuns>()(
   ),
 );
 
+/** Every write replaces the whole save, so first pick up runs another tab stored since. */
+function loadSaved() {
+  useBestRuns.persist.rehydrate().catch(() => {
+    // The runs held in memory still apply.
+  });
+}
+
 /** Compare a complete run with the best for its course, and keep it if it is faster. */
 export function finishRun(run: BestRun): SprintResult {
-  // Another tab may have saved a faster run since this one loaded.
-  useBestRuns.persist.rehydrate().catch(() => {
-    // The best held in memory still applies.
-  });
+  loadSaved();
   const { runs } = useBestRuns.getState();
   const previous = bestFor(runs, run.course);
   const timeMs = finishTime(run);

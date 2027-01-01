@@ -372,14 +372,27 @@ export function useOwnCarController({
 
     const keyDown = (event: KeyboardEvent) => {
       const target = event.target;
+      const { connected, phase: current } = useGameStore.getState();
 
-      if (target instanceof HTMLInputElement) {
+      // The reconnect and results dialogs need Space for their buttons.
+      if (!connected || current === "finished") {
+        return;
+      }
+
+      const slider = target instanceof HTMLInputElement && target.type === "range";
+
+      if (target instanceof HTMLInputElement && !slider) {
         return;
       }
 
       const key = event.key.toLowerCase();
 
       if (!CONTROL_KEYS.has(key)) {
+        return;
+      }
+
+      // A focused garage control keeps its arrow keys; every other key still drives.
+      if (key.startsWith("arrow") && (slider || target instanceof HTMLSelectElement)) {
         return;
       }
 

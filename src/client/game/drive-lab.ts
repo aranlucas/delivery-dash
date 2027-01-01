@@ -63,6 +63,8 @@ export class CrashRecorder {
 
     if (this.recovery !== drivingTelemetry.recoverySequence) {
       this.recovery = drivingTelemetry.recoverySequence;
+      // A crash from before the reset, such as one in the lobby, is not in the new recording.
+      this.sequence = impact.sequence;
       this.frames = [];
       this.cursor = 0;
       this.end = Infinity;

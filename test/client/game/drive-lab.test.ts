@@ -1,6 +1,6 @@
 import { expect, test, afterEach } from "vitest";
 import { replay, resetLab, useLab, stock, signPose } from "@/client/game/drive-lab";
-import { impact, ownPose } from "@/client/game/driving-state";
+import { drivingTelemetry, impact, ownPose } from "@/client/game/driving-state";
 
 const initialPose = { ...ownPose };
 const initialHit = { ...impact };
@@ -48,4 +48,17 @@ test("leaving a session restores stock handling and clears the replay prompt", (
   signPose.detached = false;
   resetLab();
   expect(useLab.getState()).toEqual({ tuning: stock, sky: "Cycle", ready: false, playing: false });
+});
+
+test("a crash in the lobby does not offer a replay once the race starts", () => {
+  replay.record(0.05);
+  Object.assign(impact, { sequence: impact.sequence + 1, strength: 1, landing: false });
+  // The countdown puts the car back on the grid before recording resumes.
+  drivingTelemetry.recoverySequence++;
+
+  for (let i = 0; i < 40; i++) {
+    replay.record(0.05);
+  }
+
+  expect(useLab.getState().ready).toBe(false);
 });
